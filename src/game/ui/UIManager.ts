@@ -18,6 +18,8 @@ export class UIManager {
     private lastPhaseKey = '';
     private lastSlowMoText = '';
 
+    private floatingPool: Phaser.GameObjects.Text[] = [];
+
     constructor(private scene: Phaser.Scene) {
         const { width, height } = scene.scale;
 
@@ -78,6 +80,18 @@ export class UIManager {
         this.beatBar = new BeatBar(scene, width / 2, height - 28, 6);
 
         this.pauseOverlay = this.createPauseOverlay(width, height);
+
+        for (let i = 0; i < 8; i++) {
+            const popup = scene.add.text(-100, -100, '+100', {
+                fontFamily: "'Jost', sans-serif",
+                fontSize: '18px',
+                fontStyle: 'bold',
+                color: '#fef08a',
+                stroke: '#000000',
+                strokeThickness: 3,
+            }).setOrigin(0.5).setDepth(15).setVisible(false);
+            this.floatingPool.push(popup);
+        }
     }
 
     public updateBeatBar(progress: number, windowRatio: number, inWindow: boolean, isBeat: boolean): void {
@@ -146,14 +160,15 @@ export class UIManager {
     }
 
     public showFloatingText(x: number, y: number, text: string, color = '#fef08a'): void {
-        const popup = this.scene.add.text(x, y - 20, text, {
-            fontFamily: "'Jost', sans-serif",
-            fontSize: '18px',
-            fontStyle: 'bold',
-            color,
-            stroke: '#000000',
-            strokeThickness: 3,
-        }).setOrigin(0.5).setDepth(15);
+        const popup = this.floatingPool.find(p => !p.visible) ?? this.floatingPool[0];
+        this.scene.tweens.killTweensOf(popup);
+
+        popup.setPosition(x, y - 20)
+            .setText(text)
+            .setColor(color)
+            .setAlpha(1)
+            .setScale(1)
+            .setVisible(true);
 
         this.scene.tweens.add({
             targets: popup,
@@ -162,7 +177,7 @@ export class UIManager {
             scale: 1.15,
             duration: 850,
             ease: 'Sine.easeOut',
-            onComplete: () => popup.destroy(),
+            onComplete: () => popup.setVisible(false),
         });
     }
 
@@ -202,27 +217,37 @@ export class UIManager {
         });
     }
 
-    public showGameOver(applause: number, actRoman: string): void {
+    public showGameOver(applause: number, actRoman: string, bestApplause = 0): void {
         const { width, height } = this.scene.scale;
         this.beatBar.setVisible(false);
         this.scene.add.rectangle(width / 2, height / 2, width, height, 0x110206, 0.9).setDepth(20);
 
-        this.scene.add.text(width / 2, height * 0.35, 'ЗАНАВЕС ОПУСКАЕТСЯ', {
+        this.scene.add.text(width / 2, height * 0.30, 'ЗАНАВЕС ОПУСКАЕТСЯ', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '50px',
             color: '#e11d48',
             fontStyle: 'bold',
         }).setOrigin(0.5).setDepth(21);
 
-        this.scene.add.text(width / 2, height * 0.52, `ОВАЦИИ: ${applause}\nЗАВЕРШЕНО: АКТ ${actRoman}`, {
-            fontFamily: "'Jost', sans-serif",
-            fontSize: '22px',
-            color: '#fef08a',
-            align: 'center',
-            lineSpacing: 10,
-        }).setOrigin(0.5).setDepth(21);
+        const isNewRecord = applause > 0 && applause >= bestApplause;
+        const recordLine = isNewRecord
+            ? `★ НОВЫЙ РЕКОРД: ${bestApplause.toLocaleString()} ★`
+            : `РЕКОРД: ${bestApplause.toLocaleString()} ★`;
 
-        this.scene.add.text(width / 2, height * 0.72, 'НАЖМИТЕ [ПРОБЕЛ] ИЛИ КОСНИТЕСЬ ЭКРАНА ЧТОБЫ ПОВТОРИТЬ ШОУ', {
+        this.scene.add.text(
+            width / 2,
+            height * 0.50,
+            `ОВАЦИИ: ${applause.toLocaleString()}\nЗАВЕРШЕНО: АКТ ${actRoman}\n${recordLine}`,
+            {
+                fontFamily: "'Jost', sans-serif",
+                fontSize: '22px',
+                color: '#fef08a',
+                align: 'center',
+                lineSpacing: 10,
+            }
+        ).setOrigin(0.5).setDepth(21);
+
+        this.scene.add.text(width / 2, height * 0.74, 'НАЖМИТЕ [ПРОБЕЛ] ИЛИ КОСНИТЕСЬ ЭКРАНА ЧТОБЫ ПОВТОРИТЬ ШОУ', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '18px',
             color: '#fbbf24',

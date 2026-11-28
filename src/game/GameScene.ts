@@ -66,7 +66,6 @@ export class GameScene extends Phaser.Scene {
     this.lastTouchMode = this.touch.isActive;
     this.ui.setTouchMode(this.touch.isActive);
 
-    // Сброс флагов при рестарте сцены
     this.isDashing = false;
     this.dashTimer = 0;
     this.dashGraceTimer = 0;
@@ -123,7 +122,9 @@ export class GameScene extends Phaser.Scene {
       Phaser.Input.Keyboard.KeyCodes.RIGHT,
     ]);
 
-    // Возобновление по клику на окно паузы + рестарт по тапу на GameOver
+    // Прогреваем звук при первом нажатии на клавиатуру (для ПК)
+    this.input.keyboard!.once('keydown', () => AudioSystem.warmup());
+
     this.events.on('resume-requested', () => {
       if (this.state.phase === 'PAUSED') this.togglePauseState();
     });
@@ -392,6 +393,7 @@ export class GameScene extends Phaser.Scene {
       const damageResult = this.state.takeDamage();
 
       if (damageResult.tookDamage) {
+        AudioSystem.damageSound();
         this.ui.updateLives(damageResult.remainingLives);
         this.ui.updateScore(this.state.applause, this.state.hype);
 
@@ -405,7 +407,11 @@ export class GameScene extends Phaser.Scene {
 
           this.time.delayedCall(1000, () => {
             this.canRestart = true;
-            this.ui.showGameOver(this.state.applause, this.getRomanAct(this.state.act));
+            this.ui.showGameOver(
+                this.state.applause,
+                this.getRomanAct(this.state.act),
+                this.state.bestApplause
+            );
           });
           return;
         }
@@ -464,6 +470,8 @@ export class GameScene extends Phaser.Scene {
   private checkSpotlightCollision(): void {
     const dist = Phaser.Math.Distance.Between(this.showman.x, this.showman.y, this.spotlight.x, this.spotlight.y);
     if (dist < 36) {
+      AudioSystem.spotlightChime();
+
       const result = this.state.registerSpotlightCaught();
       this.ui.updateScore(this.state.applause, this.state.hype);
 

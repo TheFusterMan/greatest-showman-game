@@ -26,7 +26,6 @@ export class TouchControls {
     private readonly maxJoyRadius = 46;
     private readonly deadZone = 7;
 
-    // Отслеживаем конкретный палец через DOM-события по всему экрану
     private activeTouchId: number | null = null;
     private mouseJoystickActive = false;
     private joyOriginX = 0;
@@ -60,7 +59,7 @@ export class TouchControls {
 
         this.gameplayContainer.add([this.joyBase, this.joyKnob]);
 
-        // --- Кнопка рывка (справа снизу) ---
+        // --- Кнопка рывка ---
         const dashX = width - 115;
         const dashY = height - 105;
 
@@ -77,7 +76,7 @@ export class TouchControls {
 
         this.gameplayContainer.add([this.dashOuter, this.dashInner, this.dashText]);
 
-        // --- Верхние правые кнопки (Пауза + Смена режима) ---
+        // --- Верхние правые кнопки ---
         const pauseBg = scene.add.rectangle(width - 36, 36, 44, 38, 0x1f070e, 0.85)
             .setStrokeStyle(2, 0xfbbf24, 0.7)
             .setInteractive({ useHandCursor: true });
@@ -87,7 +86,7 @@ export class TouchControls {
         }).setOrigin(0.5);
 
         pauseBg.on('pointerdown', () => {
-            AudioSystem.resume();
+            AudioSystem.warmup();
             this.callbacks.onPauseToggle();
         });
 
@@ -105,14 +104,13 @@ export class TouchControls {
             }).setOrigin(0.5);
 
             this.modeBtnBg.on('pointerdown', () => {
-                AudioSystem.resume();
+                AudioSystem.warmup();
                 this.callbacks.onModeToggle?.();
             });
 
             this.hudButtonsContainer.add([this.modeBtnBg, this.modeBtnText]);
         }
 
-        // Кнопка переключения тач-режима
         this.toggleBadge = scene.add.text(width - 14, 72, '📱 [T]', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '12px',
@@ -126,11 +124,10 @@ export class TouchControls {
             .setInteractive({ useHandCursor: true });
 
         this.toggleBadge.on('pointerdown', () => {
-            AudioSystem.resume();
+            AudioSystem.warmup();
             this.toggleManual();
         });
 
-        // Кнопка полного экрана
         const fsBadge = scene.add.text(width - 82, 72, '⛶', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '14px',
@@ -144,7 +141,7 @@ export class TouchControls {
             .setInteractive({ useHandCursor: true });
 
         fsBadge.on('pointerdown', async () => {
-            AudioSystem.resume();
+            AudioSystem.warmup();
             if (document.fullscreenElement) {
                 await document.exitFullscreen().catch(() => {});
             } else {
@@ -248,9 +245,8 @@ export class TouchControls {
             };
         };
 
-        // 1) Старт касания/клика внутри холста (с учётом кнопок UI)
         const onPhaserDown = (pointer: Phaser.Input.Pointer, currentlyOver: Phaser.GameObjects.GameObject[]) => {
-            AudioSystem.resume();
+            AudioSystem.warmup();
 
             if (currentlyOver.length > 0) return;
 
@@ -277,9 +273,8 @@ export class TouchControls {
             }
         };
 
-        // 2) Старт касания на тёмных боковых полосах ВНЕ холста
         const onDomTouchStart = (e: TouchEvent) => {
-            AudioSystem.resume();
+            AudioSystem.warmup();
             if (e.target === canvas) return;
             if (!this.visible || !this.gameplayVisible) return;
 
@@ -297,7 +292,6 @@ export class TouchControls {
             }
         };
 
-        // 3) Непрерывный трекинг пальца по ВСЕМУ экрану (включая поля за пределами холста!)
         const onDomTouchMove = (e: TouchEvent) => {
             if (this.activeTouchId === null) return;
             for (let i = 0; i < e.changedTouches.length; i++) {
@@ -320,7 +314,6 @@ export class TouchControls {
             }
         };
 
-        // 4) Поддержка перетаскивания мышью за границы холста (для теста на ПК)
         const onDomMouseMove = (e: MouseEvent) => {
             if (!this.mouseJoystickActive) return;
             const pos = toGameCoords(e.clientX, e.clientY);

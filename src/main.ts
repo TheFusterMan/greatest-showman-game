@@ -1,7 +1,32 @@
 import './style.css';
 import { createGame } from './game/config';
 
-createGame('game');
+async function bootstrap() {
+    // Ждём загрузку шрифта Jost (но не дольше 1 секунды, если вдруг плохой интернет)
+    try {
+        await Promise.race([
+            document.fonts.ready,
+            new Promise((resolve) => setTimeout(resolve, 1000)),
+        ]);
+    } catch {}
+
+    createGame('game');
+
+    const loader = document.getElementById('loader');
+    if (loader) {
+        const waitForCanvas = () => {
+            if (document.querySelector('#game canvas')) {
+                loader.classList.add('hidden');
+                setTimeout(() => loader.remove(), 300);
+            } else {
+                requestAnimationFrame(waitForCanvas);
+            }
+        };
+        requestAnimationFrame(waitForCanvas);
+    }
+}
+
+bootstrap();
 
 async function enterLandscapeFullscreen(): Promise<void> {
     try {

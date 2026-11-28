@@ -14,6 +14,10 @@ export function createGame(parent: string): Phaser.Game {
       width: 1024,
       height: 576,
     },
+    render: {
+      powerPreference: 'high-performance',
+      roundPixels: true,
+    }
   };
 
   return new Phaser.Game(config);
