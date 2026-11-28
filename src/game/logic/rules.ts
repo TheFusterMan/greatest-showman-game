@@ -4,8 +4,11 @@ export const GAME_CONFIG = {
     bpmRange: { min: 80, max: 92 },
     beatWindowRange: { fair: 0.130, strict: 0.095 },
     phase2TargetSpotlights: 5,
+    phase3TargetSpotlights: 12,
+    phase4TargetSpotlights: 20,
     criticSpeedPhase1: { min: 110, max: 155 },
     criticSpeedPhase2: { min: 185, max: 235 },
+    criticSpeedPhase3: { min: 200, max: 245 },
     invulnerabilityDuration: 1.8,
     dashGraceDuration: 0.3,
     casualSpeedMultiplier: 0.7,
@@ -18,4 +21,4 @@ export const GAME_CONFIG = {
     slowMoSpeedMultiplier: 0.35, // Насколько медленнее ползут враги
 } as const;
 
-export const GAME_VERSION = '0.5.0-alpha';
+export const GAME_VERSION = '0.6.0-alpha';

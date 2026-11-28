@@ -111,25 +111,31 @@ export class UIManager {
         if (key === this.lastPhaseKey) return;
         this.lastPhaseKey = key;
 
-        if (currentStage === 2) {
-            this.spotlightsProgressText
-                .setText('★ ФАЗА 2: АНШЛАГ! ★')
-                .setColor('#f97316');
-            this.spotlightsStarsText.setVisible(false); // Прячем звёзды во 2-й фазе!
-            this.slowMoBanner.setY(82);
-        } else {
+        if (currentStage === 1) {
             const target = GAME_CONFIG.phase2TargetSpotlights;
             const filled = Math.min(target, spotlightsCaught);
             const stars = Array.from({ length: target }, (_, i) => (i < filled ? '★' : '☆')).join(' ');
-
+            this.spotlightsProgressText.setText('СОФИТЫ ДО ФАЗЫ 2:').setColor('#fef08a');
+            this.spotlightsStarsText.setVisible(true).setText(stars).setColor('#f97316');
+            this.slowMoBanner.setY(116);
+        } else if (currentStage === 2) {
             this.spotlightsProgressText
-                .setText('СОФИТЫ ДО ФАЗЫ 2:')
-                .setColor('#fef08a');
-            this.spotlightsStarsText
-                .setVisible(true)
-                .setText(stars)
+                .setText(`ФАЗА 2: АНШЛАГ • ${spotlightsCaught}/${GAME_CONFIG.phase3TargetSpotlights}`)
                 .setColor('#f97316');
-            this.slowMoBanner.setY(116); // Сдвигаем слоу-мо ниже звёзд (они на y=70, размер 40px)
+            this.spotlightsStarsText.setVisible(false);
+            this.slowMoBanner.setY(82);
+        } else if (currentStage === 3) {
+            this.spotlightsProgressText
+                .setText(`ФАЗА 3: КУЛЬМИНАЦИЯ • ${spotlightsCaught}/${GAME_CONFIG.phase4TargetSpotlights}`)
+                .setColor('#e11d48');
+            this.spotlightsStarsText.setVisible(false);
+            this.slowMoBanner.setY(82);
+        } else {
+            this.spotlightsProgressText
+                .setText(`★ ФАЗА 4: БЕСКОНЕЧНЫЙ БИС (${spotlightsCaught}) ★`)
+                .setColor('#c084fc');
+            this.spotlightsStarsText.setVisible(false);
+            this.slowMoBanner.setY(82);
         }
     }
 
@@ -195,12 +201,23 @@ export class UIManager {
         this.pauseOverlay.setVisible(visible);
     }
 
-    public showPhase2Alert(): void {
+    public showPhaseAlert(stage: number): void {
         const { width, height } = this.scene.scale;
-        const banner = this.scene.add.text(width / 2, height / 2 - 40, '★ ФАЗА 2: АНШЛАГ! ★\nКРИТИКИ НАСТУПАЮТ', {
+        let msg = '★ ФАЗА 2: АНШЛАГ! ★\nПОЯВИЛИСЬ БРОНИРОВАННЫЕ КРИТИКИ (2 УДАРА)';
+        let color = '#f97316';
+
+        if (stage === 3) {
+            msg = '★ ФАЗА 3: КУЛЬМИНАЦИЯ! ★\nСПРИНТЕРЫ ПРЫГАЮТ В БИТ!';
+            color = '#e11d48';
+        } else if (stage >= 4) {
+            msg = '★ ФАЗА 4: БЕСКОНЕЧНЫЙ БИС! ★\nМАКСИМАЛЬНОЕ ШОУ — ДЕРЖИСЬ!';
+            color = '#c084fc';
+        }
+
+        const banner = this.scene.add.text(width / 2, height / 2 - 40, msg, {
             fontFamily: "'Jost', sans-serif",
-            fontSize: '32px',
-            color: '#f97316',
+            fontSize: '28px',
+            color,
             fontStyle: 'bold',
             align: 'center',
             stroke: '#000000',
@@ -209,10 +226,10 @@ export class UIManager {
 
         this.scene.tweens.add({
             targets: banner,
-            scaleX: 1.2,
-            scaleY: 1.2,
+            scaleX: 1.15,
+            scaleY: 1.15,
             alpha: 0,
-            duration: 2500,
+            duration: 2800,
             onComplete: () => banner.destroy(),
         });
     }

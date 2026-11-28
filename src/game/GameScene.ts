@@ -187,7 +187,7 @@ export class GameScene extends Phaser.Scene {
     if (this.critics.count === 0) {
       this.respawnTimer += seconds;
       if (this.respawnTimer >= 1.5) {
-        this.critics.spawnSingleCritic(this.state.currentStage === 2, this.state.isCasualMode);
+        this.critics.spawnSingleCritic(this.state.currentStage, this.state.isCasualMode);
         this.respawnTimer = 0;
       }
     } else {
@@ -435,6 +435,15 @@ export class GameScene extends Phaser.Scene {
           GAME_CONFIG.maxLives
       );
     }
+
+    if (collision.armorBrokenAt) {
+      this.particles.createConfettiExplosion(collision.armorBrokenAt.x, collision.armorBrokenAt.y);
+      AudioSystem.perfectChime();
+      this.state.applause += 75 * this.state.hype;
+      this.ui.updateScore(this.state.applause, this.state.hype);
+      this.ui.showFloatingText(collision.armorBrokenAt.x, collision.armorBrokenAt.y, 'БРОНЯ СБИТА!', '#c084fc');
+      this.cameras.main.shake(90, 0.01);
+    }
   }
 
   private checkBonusCollision(): void {
@@ -484,7 +493,7 @@ export class GameScene extends Phaser.Scene {
       }
 
       if (result.phaseSwitched) {
-        this.ui.showPhase2Alert();
+        this.ui.showPhaseAlert(this.state.currentStage);
       }
 
       if (this.spotlightPointer) {
@@ -502,7 +511,7 @@ export class GameScene extends Phaser.Scene {
 
       const maxEnemies = Math.min(6, 2 + this.state.act);
       if (this.critics.count < maxEnemies) {
-        this.critics.spawnSingleCritic(this.state.currentStage === 2, this.state.isCasualMode);
+        this.critics.spawnSingleCritic(this.state.currentStage, this.state.isCasualMode);
       }
 
       if (result.isNewAct) {

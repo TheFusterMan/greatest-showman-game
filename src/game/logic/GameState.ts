@@ -20,7 +20,7 @@ export class GameState {
 
     public beatBonusQuota = 6;
     public gameTime = 0;
-    public currentStage: 1 | 2 = 1;
+    public currentStage: 1 | 2 | 3 | 4 = 1;
 
     public isCasualMode = false;
     public lives: number = GAME_CONFIG.maxLives;
@@ -125,7 +125,13 @@ export class GameState {
         this.updateBestScore();
 
         let phaseSwitched = false;
-        if (this.spotlightsCaught >= GAME_CONFIG.phase2TargetSpotlights && this.currentStage === 1) {
+        if (this.spotlightsCaught >= GAME_CONFIG.phase4TargetSpotlights && this.currentStage < 4) {
+            this.currentStage = 4;
+            phaseSwitched = true;
+        } else if (this.spotlightsCaught >= GAME_CONFIG.phase3TargetSpotlights && this.currentStage < 3) {
+            this.currentStage = 3;
+            phaseSwitched = true;
+        } else if (this.spotlightsCaught >= GAME_CONFIG.phase2TargetSpotlights && this.currentStage < 2) {
             this.currentStage = 2;
             phaseSwitched = true;
         }
