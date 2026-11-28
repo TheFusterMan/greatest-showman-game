@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GameState } from './logic/GameState';
+import { MetaProgress } from './logic/MetaProgress';
 import { CriticManager } from './entities/CriticManager';
 import { BonusManager } from './entities/BonusManager';
 import { AudioSystem } from './audio/AudioSystem';
@@ -32,6 +33,7 @@ export class GameScene extends Phaser.Scene {
   private pauseKeyP!: Phaser.Input.Keyboard.Key;
   private pauseKeyEsc!: Phaser.Input.Keyboard.Key;
   private keyC!: Phaser.Input.Keyboard.Key;
+  private keyM!: Phaser.Input.Keyboard.Key;
 
   private isDashing = false;
   private dashTimer = 0;
@@ -66,6 +68,10 @@ export class GameScene extends Phaser.Scene {
     this.lastTouchMode = this.touch.isActive;
     this.ui.setTouchMode(this.touch.isActive);
 
+    // Применяем мета-модификаторы (жизни и стартовый хайп) к HUD
+    this.ui.updateLives(this.state.lives, this.state.maxLives);
+    this.ui.updateScore(0, this.state.hype);
+
     this.isDashing = false;
     this.dashTimer = 0;
     this.dashGraceTimer = 0;
@@ -91,7 +97,7 @@ export class GameScene extends Phaser.Scene {
       fontStyle: 'bold',
     }).setOrigin(0.5);
 
-    this.showman = this.add.rectangle(width * 0.25, height * 0.5, 32, 32, 0xd90429);
+    this.showman = this.add.rectangle(width * 0.25, height * 0.5, 32, 32, this.state.mods.playerColor);
     this.showman.setStrokeStyle(2, 0xfbbf24).setDepth(2);
 
     this.rhythmRing = this.add.circle(this.showman.x, this.showman.y, 36, 0xfbbf24, 0.08);
@@ -113,6 +119,7 @@ export class GameScene extends Phaser.Scene {
     this.pauseKeyP = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.P);
     this.pauseKeyEsc = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
     this.keyC = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.C);
+    this.keyM = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.M);
 
     this.input.keyboard!.addCapture([
       Phaser.Input.Keyboard.KeyCodes.SPACE,
@@ -122,22 +129,29 @@ export class GameScene extends Phaser.Scene {
       Phaser.Input.Keyboard.KeyCodes.RIGHT,
     ]);
 
-    // Прогреваем звук при первом нажатии на клавиатуру (для ПК)
     this.input.keyboard!.once('keydown', () => AudioSystem.warmup());
 
+    // События паузы и победы
     this.events.on('resume-requested', () => {
       if (this.state.phase === 'PAUSED') this.togglePauseState();
     });
 
-    const onGameOverTap = () => {
-      if (this.state.phase === 'GAME_OVER' && this.canRestart) {
-        this.scene.restart();
-      }
-    };
-    this.input.on('pointerdown', onGameOverTap);
+    this.events.on('victory-finish', () => {
+      MetaProgress.rewardRun(this.state.applause, true, false);
+      this.scene.start('MenuScene');
+    });
+
+    this.events.on('victory-continue', () => {
+      this.state.isEndlessBish = true;
+      this.state.phase = 'PLAYING';
+      this.touch.setGameplayVisible(true);
+      this.ui.showPhaseAlert(4);
+    });
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.input.off('pointerdown', onGameOverTap);
       this.events.off('resume-requested');
+      this.events.off('victory-finish');
+      this.events.off('victory-continue');
     });
 
     this.setupAutoPauseOnHide();
@@ -170,7 +184,7 @@ export class GameScene extends Phaser.Scene {
       this.togglePauseState();
     }
 
-    if (this.state.phase === 'PAUSED') {
+    if (this.state.phase === 'PAUSED' || this.state.phase === 'VICTORY_CHOICE') {
       this.touch.update(false, false);
       return;
     }
@@ -178,8 +192,12 @@ export class GameScene extends Phaser.Scene {
     if (this.state.phase === 'GAME_OVER') {
       this.particles.update(seconds);
       this.touch.setGameplayVisible(false);
-      if (this.canRestart && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
-        this.scene.restart();
+      if (this.canRestart) {
+        if (Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
+          this.scene.restart();
+        } else if (Phaser.Input.Keyboard.JustDown(this.keyM)) {
+          this.scene.start('MenuScene');
+        }
       }
       return;
     }
@@ -218,7 +236,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private togglePauseState(): void {
-    if (this.state.phase === 'GAME_OVER') return;
+    if (this.state.phase === 'GAME_OVER' || this.state.phase === 'VICTORY_CHOICE') return;
     const isPaused = this.state.togglePause();
     this.ui.setPauseVisible(isPaused);
     this.touch.setGameplayVisible(!isPaused);
@@ -299,7 +317,7 @@ export class GameScene extends Phaser.Scene {
       if (onBeat || this.state.isCasualMode) {
         this.isDashing = true;
         this.dashGraceTimer = 0;
-        this.dashTimer = onBeat ? 0.20 : 0.16;
+        this.dashTimer = (onBeat ? 0.20 : 0.16) + this.state.mods.dashDurationBonus;
 
         if (onBeat) {
           AudioSystem.perfectChime();
@@ -349,7 +367,7 @@ export class GameScene extends Phaser.Scene {
       if (isLethal) {
         this.showman.setFillStyle(0xfacc15).setStrokeStyle(3, 0xffffff);
       } else {
-        this.showman.setFillStyle(0xd90429).setStrokeStyle(2, 0xfbbf24);
+        this.showman.setFillStyle(this.state.mods.playerColor).setStrokeStyle(2, 0xfbbf24);
       }
     }
 
@@ -373,7 +391,7 @@ export class GameScene extends Phaser.Scene {
     const moveY = (this.isDashing && dx === 0 && dy === 0) ? this.lastMoveDir.y : dy;
 
     if (moveX !== 0 || moveY !== 0) {
-      const speed = this.isDashing ? GAME_CONFIG.dashSpeed : GAME_CONFIG.playerSpeed;
+      const speed = this.isDashing ? GAME_CONFIG.dashSpeed : GAME_CONFIG.playerSpeed * this.state.mods.speedMult;
       const len = Math.hypot(moveX, moveY);
       this.showman.x += (moveX / len) * speed * seconds;
       this.showman.y += (moveY / len) * speed * seconds;
@@ -394,7 +412,7 @@ export class GameScene extends Phaser.Scene {
 
       if (damageResult.tookDamage) {
         AudioSystem.damageSound();
-        this.ui.updateLives(damageResult.remainingLives);
+        this.ui.updateLives(damageResult.remainingLives, this.state.maxLives);
         this.ui.updateScore(this.state.applause, this.state.hype);
 
         if (!damageResult.survives) {
@@ -405,12 +423,19 @@ export class GameScene extends Phaser.Scene {
           this.cameras.main.flash(350, 255, 255, 255, false);
           this.cameras.main.shake(300, 0.03);
 
+          const earned = MetaProgress.rewardRun(
+              this.state.applause,
+              this.state.victoryReached,
+              this.state.isEndlessBish
+          );
+
           this.time.delayedCall(1000, () => {
             this.canRestart = true;
             this.ui.showGameOver(
                 this.state.applause,
                 this.getRomanAct(this.state.act),
-                this.state.bestApplause
+                this.state.bestApplause,
+                earned
             );
           });
           return;
@@ -420,6 +445,15 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.shake(120, 0.015);
         this.ui.showRhythmFeedback('ОШИБКА! ЗАЛ НЕДОВОЛЕН', '#ef4444');
       }
+    }
+
+    if (collision.armorBrokenAt) {
+      this.particles.createConfettiExplosion(collision.armorBrokenAt.x, collision.armorBrokenAt.y);
+      AudioSystem.perfectChime();
+      this.state.registerArmorBroken();
+      this.ui.updateScore(this.state.applause, this.state.hype);
+      this.ui.showFloatingText(collision.armorBrokenAt.x, collision.armorBrokenAt.y, 'БРОНЯ СБИТА!', '#c084fc');
+      this.cameras.main.shake(90, 0.01);
     }
 
     if (collision.defeatedAt) {
@@ -432,22 +466,18 @@ export class GameScene extends Phaser.Scene {
           collision.defeatedAt.x,
           collision.defeatedAt.y,
           this.state.lives,
-          GAME_CONFIG.maxLives
+          this.state.maxLives,
+          this.state.mods.bonusDropBonus
       );
-    }
-
-    if (collision.armorBrokenAt) {
-      this.particles.createConfettiExplosion(collision.armorBrokenAt.x, collision.armorBrokenAt.y);
-      AudioSystem.perfectChime();
-      this.state.applause += 75 * this.state.hype;
-      this.ui.updateScore(this.state.applause, this.state.hype);
-      this.ui.showFloatingText(collision.armorBrokenAt.x, collision.armorBrokenAt.y, 'БРОНЯ СБИТА!', '#c084fc');
-      this.cameras.main.shake(90, 0.01);
     }
   }
 
   private checkBonusCollision(): void {
-    const pickup = this.bonusManager.checkCollision(this.showman.x, this.showman.y);
+    const pickup = this.bonusManager.checkCollision(
+        this.showman.x,
+        this.showman.y,
+        this.state.mods.pickupRadiusBonus
+    );
     if (!pickup) return;
 
     AudioSystem.bonusChime();
@@ -460,7 +490,7 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.flash(180, 56, 189, 248, false);
     } else if (pickup.type === 'HEAL') {
       const healed = this.state.heal(1);
-      this.ui.updateLives(this.state.lives);
+      this.ui.updateLives(this.state.lives, this.state.maxLives);
       this.ui.showRhythmFeedback(healed ? '❤️ БИС! +1 ЖИЗНЬ' : '❤️ ПОЛНОЕ ЗДОРОВЬЕ', '#f43f5e');
       this.cameras.main.flash(180, 244, 63, 94, false);
     } else if (pickup.type === 'SHOCKWAVE') {
@@ -478,7 +508,7 @@ export class GameScene extends Phaser.Scene {
 
   private checkSpotlightCollision(): void {
     const dist = Phaser.Math.Distance.Between(this.showman.x, this.showman.y, this.spotlight.x, this.spotlight.y);
-    if (dist < 36) {
+    if (dist < 36 + this.state.mods.pickupRadiusBonus) {
       AudioSystem.spotlightChime();
 
       const result = this.state.registerSpotlightCaught();
@@ -493,7 +523,15 @@ export class GameScene extends Phaser.Scene {
       }
 
       if (result.phaseSwitched) {
-        this.ui.showPhaseAlert(this.state.currentStage);
+        if (this.state.currentStage === 4 && !this.state.victoryReached) {
+          this.state.victoryReached = true;
+          this.state.phase = 'VICTORY_CHOICE';
+          this.touch.setGameplayVisible(false);
+          this.particles.createConfettiExplosion(this.showman.x, this.showman.y);
+          this.ui.showVictoryChoice(this.state.applause);
+        } else {
+          this.ui.showPhaseAlert(this.state.currentStage);
+        }
       }
 
       if (this.spotlightPointer) {
@@ -549,7 +587,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private getRomanAct(act: number): string {
-    const romans = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+    const romans = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
     return romans[act - 1] || act.toString();
   }
 

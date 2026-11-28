@@ -542,6 +542,7 @@ export class TutorialScene extends Phaser.Scene {
     }
 
     private startGame(): void {
+        localStorage.setItem('showman_tutorial_done', '1');
         this.scene.start('GameScene');
     }
 }

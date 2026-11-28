@@ -5,39 +5,28 @@ export type BonusType = 'SLOW_MO' | 'HEAL' | 'SHOCKWAVE';
 
 interface BonusItem {
     container: Phaser.GameObjects.Container;
+    aura: Phaser.GameObjects.Arc;
     type: BonusType;
     life: number;
     baseY: number;
     age: number;
+    active: boolean;
 }
 
 export class BonusManager {
-    private bonuses: BonusItem[] = [];
+    private pool: BonusItem[] = [];
 
-    constructor(private scene: Phaser.Scene) {}
-
-    public trySpawnFromCritic(x: number, y: number, currentLives: number, maxLives: number): void {
-        if (Math.random() > GAME_CONFIG.bonusDropChance) return;
-
-        // Выбираем тип бонуса: если жизней мало — сердечко падает чаще
-        let type: BonusType = 'SLOW_MO';
-        const rand = Math.random();
-
-        if (currentLives < maxLives) {
-            if (rand < 0.45) type = 'HEAL';
-            else if (rand < 0.80) type = 'SLOW_MO';
-            else type = 'SHOCKWAVE';
-        } else {
-            type = rand < 0.65 ? 'SLOW_MO' : 'SHOCKWAVE';
+    constructor(private scene: Phaser.Scene) {
+        const types: BonusType[] = ['SLOW_MO', 'HEAL', 'SHOCKWAVE', 'SLOW_MO', 'HEAL', 'SHOCKWAVE'];
+        for (const type of types) {
+            this.pool.push(this.buildBonusItem(type));
         }
-
-        this.createBonus(x, y, type);
     }
 
-    private createBonus(x: number, y: number, type: BonusType): void {
-        const container = this.scene.add.container(x, y).setDepth(2);
+    private buildBonusItem(type: BonusType): BonusItem {
+        const container = this.scene.add.container(-200, -200).setDepth(2).setVisible(false).setActive(false);
 
-        let color = 0x38bdf8; // Голубой для слоу-мо
+        let color = 0x38bdf8;
         let icon = '⌛';
         let label = 'ВРЕМЯ';
 
@@ -53,10 +42,7 @@ export class BonusManager {
 
         const aura = this.scene.add.circle(0, 0, 18, color, 0.25);
         const core = this.scene.add.circle(0, 0, 13, color, 0.85).setStrokeStyle(2, 0xffffff);
-        const iconText = this.scene.add.text(0, -1, icon, {
-            fontSize: '14px',
-        }).setOrigin(0.5);
-
+        const iconText = this.scene.add.text(0, -1, icon, { fontSize: '14px' }).setOrigin(0.5);
         const labelText = this.scene.add.text(0, 20, label, {
             fontFamily: "'Jost', sans-serif",
             fontSize: '10px',
@@ -68,55 +54,77 @@ export class BonusManager {
 
         container.add([aura, core, iconText, labelText]);
 
-        // Пульсация ауры
-        this.scene.tweens.add({
-            targets: aura,
-            scale: 1.35,
-            alpha: 0.1,
-            duration: 500,
-            yoyo: true,
-            repeat: -1,
-        });
+        return { container, aura, type, life: 0, baseY: 0, age: 0, active: false };
+    }
 
-        this.bonuses.push({
-            container,
-            type,
-            life: GAME_CONFIG.bonusLifespan,
-            baseY: y,
-            age: 0,
-        });
+    public trySpawnFromCritic(
+        x: number,
+        y: number,
+        currentLives: number,
+        maxLives: number,
+        dropBonus = 0
+    ): void {
+        if (Math.random() > GAME_CONFIG.bonusDropChance + dropBonus) return;
+
+        let type: BonusType = 'SLOW_MO';
+        const rand = Math.random();
+
+        if (currentLives < maxLives) {
+            if (rand < 0.45) type = 'HEAL';
+            else if (rand < 0.80) type = 'SLOW_MO';
+            else type = 'SHOCKWAVE';
+        } else {
+            type = rand < 0.65 ? 'SLOW_MO' : 'SHOCKWAVE';
+        }
+
+        const item = this.pool.find(b => !b.active && b.type === type);
+        if (!item) return;
+
+        item.active = true;
+        item.life = GAME_CONFIG.bonusLifespan;
+        item.baseY = y;
+        item.age = 0;
+        item.container.setPosition(x, y).setAlpha(1).setVisible(true).setActive(true);
     }
 
     public update(seconds: number): void {
-        for (let i = this.bonuses.length - 1; i >= 0; i--) {
-            const b = this.bonuses[i];
+        for (let i = 0; i < this.pool.length; i++) {
+            const b = this.pool[i];
+            if (!b.active) continue;
+
             b.life -= seconds;
             b.age += seconds;
 
-            // Плавное парение вверх-вниз
             b.container.y = b.baseY + Math.sin(b.age * 5) * 4;
+            b.aura.setScale(1.15 + Math.sin(b.age * 7) * 0.2);
 
-            // Мигание за 2.2 секунды до исчезновения
             if (b.life < 2.2) {
                 b.container.setAlpha(Math.sin(this.scene.time.now * 0.02) > 0 ? 0.3 : 1);
             }
 
             if (b.life <= 0) {
-                b.container.destroy();
-                this.bonuses.splice(i, 1);
+                b.active = false;
+                b.container.setVisible(false).setActive(false);
             }
         }
     }
 
-    public checkCollision(playerX: number, playerY: number): { type: BonusType; x: number; y: number } | null {
-        for (let i = this.bonuses.length - 1; i >= 0; i--) {
-            const b = this.bonuses[i];
-            const dist = Phaser.Math.Distance.Between(playerX, playerY, b.container.x, b.container.y);
+    public checkCollision(
+        playerX: number,
+        playerY: number,
+        extraRadius = 0
+    ): { type: BonusType; x: number; y: number } | null {
+        const hitRadius = 32 + extraRadius;
 
-            if (dist < 32) {
+        for (let i = 0; i < this.pool.length; i++) {
+            const b = this.pool[i];
+            if (!b.active) continue;
+
+            const dist = Phaser.Math.Distance.Between(playerX, playerY, b.container.x, b.container.y);
+            if (dist < hitRadius) {
                 const collected = { type: b.type, x: b.container.x, y: b.container.y };
-                b.container.destroy();
-                this.bonuses.splice(i, 1);
+                b.active = false;
+                b.container.setVisible(false).setActive(false);
                 return collected;
             }
         }

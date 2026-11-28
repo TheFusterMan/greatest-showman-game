@@ -1,5 +1,6 @@
-export type GamePhase = 'PLAYING' | 'PAUSED' | 'GAME_OVER';
+export type GamePhase = 'PLAYING' | 'PAUSED' | 'VICTORY_CHOICE' | 'GAME_OVER';
 import { GAME_CONFIG } from './rules';
+import { MetaProgress } from './MetaProgress';
 
 export interface BeatTick {
     isBeat: boolean;
@@ -8,12 +9,14 @@ export interface BeatTick {
 }
 
 export class GameState {
+    public readonly mods = MetaProgress.getRunModifiers();
+
     public phase: GamePhase = 'PLAYING';
     public applause = 0;
     public bestApplause = 0;
     public act = 1;
     public spotlightsCaught = 0;
-    public hype = 1;
+    public hype = this.mods.startHype;
 
     private beatTimer = 0;
     private beatCounter = 0;
@@ -23,11 +26,13 @@ export class GameState {
     public currentStage: 1 | 2 | 3 | 4 = 1;
 
     public isCasualMode = false;
-    public lives: number = GAME_CONFIG.maxLives;
+    public maxLives: number = this.mods.maxLives;
+    public lives: number = this.mods.maxLives;
     public invulnerableTimer = 2.0;
 
-    // Таймер бонуса слоу-мо
     public slowMoTimer = 0;
+    public isEndlessBish = false;
+    public victoryReached = false;
 
     public get isSlowMo(): boolean {
         return this.slowMoTimer > 0;
@@ -43,7 +48,7 @@ export class GameState {
     }
 
     public togglePause(): boolean {
-        if (this.phase === 'GAME_OVER') return false;
+        if (this.phase === 'GAME_OVER' || this.phase === 'VICTORY_CHOICE') return false;
         this.phase = this.phase === 'PAUSED' ? 'PLAYING' : 'PAUSED';
         return this.phase === 'PAUSED';
     }
@@ -59,7 +64,7 @@ export class GameState {
         const fair = GAME_CONFIG.beatWindowRange.fair;
         const strict = GAME_CONFIG.beatWindowRange.strict;
         const factor = Math.min(1, (this.hype - 1) / 7);
-        return fair - factor * (fair - strict);
+        return (fair - factor * (fair - strict)) + this.mods.extraBeatWindow;
     }
 
     public evaluateBeat(): { hit: boolean; rating: 'ОТЛИЧНО' | 'ХОРОШО' | 'РАНО' | 'ПОЗДНО' } {
@@ -100,15 +105,20 @@ export class GameState {
     }
 
     public activateSlowMo(): void {
-        this.slowMoTimer = GAME_CONFIG.slowMoDuration;
+        this.slowMoTimer = GAME_CONFIG.slowMoDuration + this.mods.slowMoExtraSec;
     }
 
     public heal(amount = 1): boolean {
-        if (this.lives < GAME_CONFIG.maxLives) {
-            this.lives = Math.min(GAME_CONFIG.maxLives, this.lives + amount);
+        if (this.lives < this.maxLives) {
+            this.lives = Math.min(this.maxLives, this.lives + amount);
             return true;
         }
         return false;
+    }
+
+    public registerArmorBroken(): void {
+        this.applause += 75 * this.hype;
+        this.updateBestScore();
     }
 
     public registerCriticDefeated(): void {

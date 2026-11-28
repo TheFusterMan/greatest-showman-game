@@ -15,10 +15,9 @@ export class UIManager {
     private pauseOverlay: Phaser.GameObjects.Container;
     private livesText: Phaser.GameObjects.Text;
 
+    private floatingPool: Phaser.GameObjects.Text[] = [];
     private lastPhaseKey = '';
     private lastSlowMoText = '';
-
-    private floatingPool: Phaser.GameObjects.Text[] = [];
 
     constructor(private scene: Phaser.Scene) {
         const { width, height } = scene.scale;
@@ -34,7 +33,6 @@ export class UIManager {
             fontStyle: 'bold',
         }).setDepth(5);
 
-        // Центр сверху: Акт + наглядные 5 софитов
         this.actText = scene.add.text(width / 2, 22, '— АКТ I —', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '24px',
@@ -42,7 +40,7 @@ export class UIManager {
             fontStyle: 'bold',
         }).setOrigin(0.5, 0).setDepth(5);
 
-        this.spotlightsProgressText = scene.add.text(width / 2, 56, 'СОФИТЫ ДО АНШЛАГА: ☆ ☆ ☆ ☆ ☆', {
+        this.spotlightsProgressText = scene.add.text(width / 2, 56, 'СОФИТЫ ДО ФАЗЫ 2:', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '15px',
             color: '#fef08a',
@@ -52,11 +50,11 @@ export class UIManager {
         this.spotlightsStarsText = scene.add.text(width / 2, 70, '', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '40px',
-            color: '#fef08a',
+            color: '#f97316',
             fontStyle: 'bold',
         }).setOrigin(0.5, 0).setDepth(5);
 
-        this.slowMoBanner = scene.add.text(width / 2, 70, '', {
+        this.slowMoBanner = scene.add.text(width / 2, 116, '', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '15px',
             color: '#38bdf8',
@@ -76,11 +74,10 @@ export class UIManager {
             color: '#facc15',
         }).setOrigin(0.5).setDepth(5);
 
-        // Нижняя ритм-шкала
         this.beatBar = new BeatBar(scene, width / 2, height - 28, 6);
-
         this.pauseOverlay = this.createPauseOverlay(width, height);
 
+        // Пул всплывающих надписей (0 перерисовок текста в бою)
         for (let i = 0; i < 8; i++) {
             const popup = scene.add.text(-100, -100, '+100', {
                 fontFamily: "'Jost', sans-serif",
@@ -151,8 +148,8 @@ export class UIManager {
         this.modeText.setColor(isCasual ? '#22c55e' : '#94a3b8');
     }
 
-    public updateLives(lives: number): void {
-        const hearts = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, GAME_CONFIG.maxLives - lives));
+    public updateLives(lives: number, maxLives: number = GAME_CONFIG.maxLives): void {
+        const hearts = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, maxLives - lives));
         this.livesText.setText(hearts);
 
         this.scene.tweens.killTweensOf(this.livesText);
@@ -234,14 +231,51 @@ export class UIManager {
         });
     }
 
-    public showGameOver(applause: number, actRoman: string, bestApplause = 0): void {
+    public showVictoryChoice(applause: number): Phaser.GameObjects.Container {
+        const { width, height } = this.scene.scale;
+        const overlay = this.scene.add.container(width / 2, height / 2).setDepth(32);
+
+        const bg = this.scene.add.rectangle(0, 0, width, height, 0x0a0205, 0.85);
+        const frame = this.scene.add.rectangle(0, 0, 560, 270, 0x1f070e, 0.98)
+            .setStrokeStyle(3, 0xfacc15);
+
+        const title = this.addCenteredText(0, -85, '🏆 БРАВО! ШОУ УДАЛОСЬ! 🏆', '28px', '#facc15');
+        const sub = this.addCenteredText(
+            0,
+            -30,
+            `Ты прошёл все 3 фазы концерта!\nОвации: ${applause.toLocaleString()} ★`,
+            '17px',
+            '#fef08a'
+        );
+
+        const winBtn = this.scene.add.rectangle(-135, 60, 235, 52, 0x15803d)
+            .setStrokeStyle(2, 0x4ade80)
+            .setInteractive({ useHandCursor: true });
+        const winTxt = this.addCenteredText(-135, 60, '🏆 ЗАБРАТЬ +15 ★\nИ В ГРИМЁРКУ', '14px', '#ffffff');
+
+        const bisBtn = this.scene.add.rectangle(135, 60, 235, 52, 0xd90429)
+            .setStrokeStyle(2, 0xfbbf24)
+            .setInteractive({ useHandCursor: true });
+        const bisTxt = this.addCenteredText(135, 60, '🔥 БЕСКОНЕЧНЫЙ БИС\n(×1.35 СЛАВЫ ЗА РЕКОРД)', '14px', '#fef08a');
+
+        winBtn.on('pointerdown', () => this.scene.events.emit('victory-finish'));
+        bisBtn.on('pointerdown', () => {
+            overlay.destroy();
+            this.scene.events.emit('victory-continue');
+        });
+
+        overlay.add([bg, frame, title, sub, winBtn, winTxt, bisBtn, bisTxt]);
+        return overlay;
+    }
+
+    public showGameOver(applause: number, actRoman: string, bestApplause = 0, earnedStars = 0): void {
         const { width, height } = this.scene.scale;
         this.beatBar.setVisible(false);
         this.scene.add.rectangle(width / 2, height / 2, width, height, 0x110206, 0.9).setDepth(20);
 
-        this.scene.add.text(width / 2, height * 0.30, 'ЗАНАВЕС ОПУСКАЕТСЯ', {
+        this.scene.add.text(width / 2, height * 0.23, 'ЗАНАВЕС ОПУСКАЕТСЯ', {
             fontFamily: "'Jost', sans-serif",
-            fontSize: '50px',
+            fontSize: '48px',
             color: '#e11d48',
             fontStyle: 'bold',
         }).setOrigin(0.5).setDepth(21);
@@ -253,49 +287,74 @@ export class UIManager {
 
         this.scene.add.text(
             width / 2,
-            height * 0.50,
+            height * 0.44,
             `ОВАЦИИ: ${applause.toLocaleString()}\nЗАВЕРШЕНО: АКТ ${actRoman}\n${recordLine}`,
             {
                 fontFamily: "'Jost', sans-serif",
-                fontSize: '22px',
+                fontSize: '21px',
                 color: '#fef08a',
                 align: 'center',
                 lineSpacing: 10,
             }
         ).setOrigin(0.5).setDepth(21);
 
-        this.scene.add.text(width / 2, height * 0.74, 'НАЖМИТЕ [ПРОБЕЛ] ИЛИ КОСНИТЕСЬ ЭКРАНА ЧТОБЫ ПОВТОРИТЬ ШОУ', {
+        this.scene.add.text(width / 2, height * 0.61, `⭐ ПОЛУЧЕНО СЛАВЫ: +${earnedStars} ★`, {
             fontFamily: "'Jost', sans-serif",
-            fontSize: '18px',
-            color: '#fbbf24',
+            fontSize: '19px',
             fontStyle: 'bold',
+            color: '#4ade80',
         }).setOrigin(0.5).setDepth(21);
+
+        const retryBtn = this.scene.add.rectangle(width / 2 - 120, height * 0.77, 215, 48, 0xd90429)
+            .setStrokeStyle(2, 0xfbbf24)
+            .setDepth(21)
+            .setInteractive({ useHandCursor: true });
+
+        this.scene.add.text(width / 2 - 120, height * 0.77, '↻ ЕЩЁ РАЗ [ПРОБЕЛ]', {
+            fontFamily: "'Jost', sans-serif",
+            fontSize: '15px',
+            fontStyle: 'bold',
+            color: '#fef08a',
+        }).setOrigin(0.5).setDepth(22);
+
+        const menuBtn = this.scene.add.rectangle(width / 2 + 120, height * 0.77, 215, 48, 0x1f070e)
+            .setStrokeStyle(2, 0x94a3b8)
+            .setDepth(21)
+            .setInteractive({ useHandCursor: true });
+
+        this.scene.add.text(width / 2 + 120, height * 0.77, '🏠 ГРИМЁРКА [M]', {
+            fontFamily: "'Jost', sans-serif",
+            fontSize: '15px',
+            fontStyle: 'bold',
+            color: '#e2e8f0',
+        }).setOrigin(0.5).setDepth(22);
+
+        retryBtn.on('pointerdown', () => this.scene.scene.restart());
+        menuBtn.on('pointerdown', () => this.scene.scene.start('MenuScene'));
+    }
+
+    private addCenteredText(x: number, y: number, text: string, fontSize: string, color: string): Phaser.GameObjects.Text {
+        return this.scene.add.text(x, y, text, {
+            fontFamily: "'Jost', sans-serif",
+            fontSize,
+            fontStyle: 'bold',
+            color,
+            align: 'center',
+        }).setOrigin(0.5);
     }
 
     private createPauseOverlay(width: number, height: number): Phaser.GameObjects.Container {
         const overlay = this.scene.add.container(width / 2, height / 2);
         const bg = this.scene.add.rectangle(0, 0, width, height, 0x0a0205, 0.85);
-        const frame = this.scene.add.rectangle(0, 0, 560, 160, 0x1f070e, 0.95).setStrokeStyle(2, 0xfbbf24);
+        const frame = this.scene.add.rectangle(0, 0, 480, 160, 0x1f070e, 0.95).setStrokeStyle(2, 0xfbbf24);
 
         frame.setInteractive({ useHandCursor: true });
         frame.on('pointerdown', () => {
             this.scene.events.emit('resume-requested');
         });
 
-        const title = this.scene.add.text(0, -30, '— АНТРАКТ —', {
-            fontFamily: "'Jost', sans-serif",
-            fontSize: '44px',
-            color: '#fbbf24',
-            fontStyle: 'bold',
-        }).setOrigin(0.5);
-
-        const subtitle = this.scene.add.text(0, 30, 'ШОУ НА ПАУЗЕ\nНажмите [P], [ESC] или коснитесь окна, чтобы продолжить', {
-            fontFamily: "'Jost', sans-serif",
-            fontSize: '18px',
-            color: '#fef08a',
-            align: 'center',
-            lineSpacing: 8,
-        }).setOrigin(0.5);
+        const title = this.addCenteredText(0, -30, '— АНТРАКТ —', '44px', '#fbbf24');
+        const subtitle = this.addCenteredText(0, 30, 'ШОУ НА ПАУЗЕ\nНажмите [P], [ESC] или коснитесь окна', '18px', '#fef08a');
 
         overlay.add([bg, frame, title, subtitle]);
         overlay.setDepth(30);
