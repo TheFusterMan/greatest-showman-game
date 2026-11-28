@@ -251,7 +251,7 @@ export class UIManager {
         const winBtn = this.scene.add.rectangle(-135, 60, 235, 52, 0x15803d)
             .setStrokeStyle(2, 0x4ade80)
             .setInteractive({ useHandCursor: true });
-        const winTxt = this.addCenteredText(-135, 60, '🏆 ЗАБРАТЬ +15 ★\nИ В ГРИМЁРКУ', '14px', '#ffffff');
+        const winTxt = this.addCenteredText(-135, 60, '🏆 ЗАБРАТЬ +4 ★\nИ В ГРИМЁРКУ', '14px', '#ffffff');
 
         const bisBtn = this.scene.add.rectangle(135, 60, 235, 52, 0xd90429)
             .setStrokeStyle(2, 0xfbbf24)

@@ -192,5 +192,34 @@ export class MenuScene extends Phaser.Scene {
             fontSize: '12px',
             color: '#64748b',
         }).setOrigin(1, 1);
+
+        let resetConfirm = false;
+        const resetBtn = this.add.text(16, height - 14, '🗑 СБРОС ПРОГРЕССА', {
+            fontFamily: 'monospace',
+            fontSize: '12px',
+            color: '#71717a',
+            backgroundColor: '#1f070ecc',
+            padding: { x: 8, y: 4 },
+        })
+            .setOrigin(0, 1)
+            .setInteractive({ useHandCursor: true });
+
+        resetBtn.on('pointerdown', () => {
+            AudioSystem.warmup();
+            if (!resetConfirm) {
+                resetConfirm = true;
+                resetBtn.setText('⚠️ ТОЧНО СБРОСИТЬ? НАЖМИ ЕЩЁ РАЗ').setColor('#f87171');
+                this.time.delayedCall(3000, () => {
+                    if (resetBtn.scene) {
+                        resetConfirm = false;
+                        resetBtn.setText('🗑 СБРОС ПРОГРЕССА').setColor('#71717a');
+                    }
+                });
+            } else {
+                MetaProgress.resetAll(false); // Поставь true, если хочешь сбрасывать и обучение
+                AudioSystem.damageSound();
+                this.scene.restart();
+            }
+        });
     }
 }

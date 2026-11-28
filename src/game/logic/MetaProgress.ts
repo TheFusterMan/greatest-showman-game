@@ -141,4 +141,14 @@ export class MetaProgress {
             startHype: style.id === 'DISCO' ? 2 : 1,
         };
     }
+
+    public static resetAll(resetTutorial = false): void {
+        try {
+            localStorage.removeItem(STORAGE_KEY);
+            localStorage.removeItem('showman_best_applause');
+            if (resetTutorial) {
+                localStorage.removeItem('showman_tutorial_done');
+            }
+        } catch {}
+    }
 }
