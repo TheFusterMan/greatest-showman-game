@@ -9,6 +9,7 @@ import { UIManager } from './ui/UIManager';
 import { DebugPanel } from './ui/DebugPanel';
 import { TouchControls } from './ui/TouchControls';
 import { GAME_CONFIG } from './logic/rules';
+import { track, nextRunNumber } from '../analytics';
 
 export class GameScene extends Phaser.Scene {
   private state!: GameState;
@@ -51,10 +52,25 @@ export class GameScene extends Phaser.Scene {
     super('GameScene');
   }
 
+  private runSource = 'menu';
+
+  init(data?: { source?: string }): void {
+    this.runSource = data?.source ?? 'menu';
+  }
+
   create(): void {
     const { width, height } = this.scale;
 
     this.state = new GameState();
+    const upg = MetaProgress.load().upgrades;
+    const upgradesStr = `L${upg.extraLife}_M${upg.magnet}_B${upg.bonusMaster}_R${upg.rhythmGrace}`;
+    track('run_started', {
+      run_id: this.state.runId,
+      source: this.runSource,
+      run_number: nextRunNumber(),
+      style_id: this.state.mods.styleId,
+      upgrades_levels: upgradesStr,
+    });
     this.particles = new ParticleManager(this);
     this.critics = new CriticManager(this);
     this.bonusManager = new BonusManager(this);
@@ -137,11 +153,24 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.events.on('victory-finish', () => {
+      track('victory_reached', {
+        run_id: this.state.runId,
+        choice: 'finish',
+        applause: this.state.applause,
+        duration_sec: Math.round(this.state.gameTime),
+      });
+      this.sendGameOverAnalytics('victory_exit');
       MetaProgress.rewardRun(this.state.applause, true, false);
       this.scene.start('MenuScene');
     });
 
     this.events.on('victory-continue', () => {
+      track('victory_reached', {
+        run_id: this.state.runId,
+        choice: 'endless_bish',
+        applause: this.state.applause,
+        duration_sec: Math.round(this.state.gameTime),
+      });
       this.state.isEndlessBish = true;
       this.state.phase = 'PLAYING';
       this.touch.setGameplayVisible(true);
@@ -194,7 +223,7 @@ export class GameScene extends Phaser.Scene {
       this.touch.setGameplayVisible(false);
       if (this.canRestart) {
         if (Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
-          this.scene.restart();
+          this.scene.restart({ source: 'retry_space' });
         } else if (Phaser.Input.Keyboard.JustDown(this.keyM)) {
           this.scene.start('MenuScene');
         }
@@ -244,6 +273,12 @@ export class GameScene extends Phaser.Scene {
 
   private toggleCasualState(): void {
     const isCasual = this.state.toggleCasualMode();
+    if (isCasual) this.state.usedCasualInRun = true;
+    track('casual_mode_toggled', {
+      run_id: this.state.runId,
+      enabled: isCasual,
+      stage: this.state.currentStage,
+    });
     this.ui.updateMode(isCasual);
     this.touch.updateModeLabel(isCasual);
     this.ui.showRhythmFeedback(
@@ -311,6 +346,7 @@ export class GameScene extends Phaser.Scene {
 
     if (dashPressed && !this.isDashing) {
       const evaluation = this.state.evaluateBeat();
+      this.state.recordDashAttempt(evaluation.hit);
       const onBeat = evaluation.hit;
       this.ringFeedbackTimer = 0.16;
 
@@ -416,6 +452,7 @@ export class GameScene extends Phaser.Scene {
         this.ui.updateScore(this.state.applause, this.state.hype);
 
         if (!damageResult.survives) {
+          this.sendGameOverAnalytics(this.state.isEndlessBish ? 'defeat_in_endless' : 'defeat');
           this.particles.createConfettiExplosion(this.showman.x, this.showman.y);
           this.showman.setVisible(false);
           this.rhythmRing.setVisible(false);
@@ -523,6 +560,11 @@ export class GameScene extends Phaser.Scene {
       }
 
       if (result.phaseSwitched) {
+        track(`phase_${this.state.currentStage}_reached`, {
+          run_id: this.state.runId,
+          duration_sec: Math.round(this.state.gameTime),
+        });
+
         if (this.state.currentStage === 4 && !this.state.victoryReached) {
           this.state.victoryReached = true;
           this.state.phase = 'VICTORY_CHOICE';
@@ -598,5 +640,23 @@ export class GameScene extends Phaser.Scene {
     for (let y = 0; y < height; y += 36) {
       stageGfx.lineBetween(0, y, width, y);
     }
+  }
+
+  private sendGameOverAnalytics(outcome: 'defeat' | 'defeat_in_endless' | 'victory_exit'): void {
+    if (this.state.gameOverTracked) return;
+    this.state.gameOverTracked = true;
+
+    track('game_over', {
+      run_id: this.state.runId,
+      stage: this.state.currentStage,
+      act: this.state.act,
+      spotlights_caught: this.state.spotlightsCaught,
+      applause: this.state.applause,
+      duration_sec: Math.round(this.state.gameTime),
+      outcome,
+      dashes_total: this.state.dashesTotal,
+      dashes_on_beat: this.state.dashesOnBeat,
+      used_casual: this.state.usedCasualInRun,
+    });
   }
 }

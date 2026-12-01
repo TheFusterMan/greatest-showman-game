@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { AudioSystem } from './audio/AudioSystem';
 import { GAME_VERSION } from './logic/rules';
 import { MetaProgress, SHOWMAN_STYLES, UPGRADE_DEFS } from './logic/MetaProgress';
+import { track } from '../analytics';
 
 export class MenuScene extends Phaser.Scene {
     constructor() {
@@ -83,6 +84,7 @@ export class MenuScene extends Phaser.Scene {
                     AudioSystem.damageSound();
                     this.cameras.main.shake(80, 0.005);
                 } else {
+                    track('style_selected', { style_id: style.id, action: res });
                     AudioSystem.perfectChime();
                     this.scene.restart();
                 }
@@ -134,7 +136,15 @@ export class MenuScene extends Phaser.Scene {
 
             box.on('pointerdown', () => {
                 AudioSystem.warmup();
+                const oldLvl = MetaProgress.load().upgrades[upg.key] || 0;
+                const cost = MetaProgress.getUpgradeCost(oldLvl);
+
                 if (MetaProgress.buyUpgrade(upg.key)) {
+                    track('upgrade_bought', {
+                        upgrade_id: upg.key,
+                        new_level: oldLvl + 1,
+                        cost,
+                    });
                     AudioSystem.bonusChime();
                     this.scene.restart();
                 } else {
@@ -164,7 +174,7 @@ export class MenuScene extends Phaser.Scene {
                 } catch {}
             }
             const seenTutorial = localStorage.getItem('showman_tutorial_done') === '1';
-            this.scene.start(seenTutorial ? 'GameScene' : 'TutorialScene');
+            this.scene.start(seenTutorial ? 'GameScene' : 'TutorialScene', { source: 'menu' });
         };
 
         playBtn.on('pointerdown', startShow);

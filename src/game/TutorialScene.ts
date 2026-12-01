@@ -4,10 +4,14 @@ import { ParticleManager } from './vfx/ParticleManager';
 import { BeatBar } from './ui/BeatBar';
 import { TouchControls } from './ui/TouchControls';
 import { GAME_CONFIG } from './logic/rules';
+import { track } from '../analytics';
 
 type Step = 1 | 2 | 3 | 4 | 5;
 
 export class TutorialScene extends Phaser.Scene {
+    private tutorialStartTime = 0;
+    private tutorialTrackedFinish = false;
+
     private step: Step = 1;
     private stepTransitioning = false;
     private isPaused = false;
@@ -129,7 +133,7 @@ export class TutorialScene extends Phaser.Scene {
 
         skipText.on('pointerdown', () => {
             AudioSystem.resume();
-            this.startGame();
+            this.startGame(true);
         });
 
         // Подключаем мобильное тач-управление
@@ -159,13 +163,17 @@ export class TutorialScene extends Phaser.Scene {
         ]);
 
         this.setStep(1);
+
+        this.tutorialStartTime = this.time.now;
+        this.tutorialTrackedFinish = false;
+        track('tutorial_started');
     }
 
     update(_time: number, delta: number): void {
         const seconds = Math.min(delta / 1000, 0.05);
 
         if (Phaser.Input.Keyboard.JustDown(this.escKey)) {
-            this.startGame();
+            this.startGame(true);
             return;
         }
 
@@ -398,6 +406,10 @@ export class TutorialScene extends Phaser.Scene {
     }
 
     private setStep(step: Step): void {
+        if (step > 1) {
+            track('tutorial_step_completed', { step: step - 1 });
+        }
+
         this.step = step;
         this.stepTransitioning = false;
         this.warningText.setText('');
@@ -433,7 +445,15 @@ export class TutorialScene extends Phaser.Scene {
                 fontStyle: 'bold',
             }).setOrigin(0.5).setDepth(5);
         } else if (step === 5) {
-            this.time.delayedCall(1100, () => this.startGame());
+            if (!this.tutorialTrackedFinish) {
+                this.tutorialTrackedFinish = true;
+                track('tutorial_finished', {
+                    outcome: 'completed',
+                    last_step: 4,
+                    duration_sec: Math.round((this.time.now - this.tutorialStartTime) / 1000),
+                });
+            }
+            this.time.delayedCall(1100, () => this.startGame(false));
         }
     }
 
@@ -541,8 +561,16 @@ export class TutorialScene extends Phaser.Scene {
         }
     }
 
-    private startGame(): void {
+    private startGame(skipped = false): void {
+        if (skipped && !this.tutorialTrackedFinish) {
+            this.tutorialTrackedFinish = true;
+            track('tutorial_finished', {
+                outcome: 'skipped',
+                last_step: Math.min(4, this.step),
+                duration_sec: Math.round((this.time.now - this.tutorialStartTime) / 1000),
+            });
+        }
         localStorage.setItem('showman_tutorial_done', '1');
-        this.scene.start('GameScene');
+        this.scene.start('GameScene', { source: 'tutorial' });
     }
 }

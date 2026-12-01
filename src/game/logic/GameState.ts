@@ -1,6 +1,7 @@
 export type GamePhase = 'PLAYING' | 'PAUSED' | 'VICTORY_CHOICE' | 'GAME_OVER';
 import { GAME_CONFIG } from './rules';
 import { MetaProgress } from './MetaProgress';
+import { safeUUID } from '../../analytics';
 
 export interface BeatTick {
     isBeat: boolean;
@@ -10,6 +11,12 @@ export interface BeatTick {
 
 export class GameState {
     public readonly mods = MetaProgress.getRunModifiers();
+
+    public readonly runId: string = safeUUID();
+    public dashesTotal = 0;
+    public dashesOnBeat = 0;
+    public usedCasualInRun = false;
+    public gameOverTracked = false;
 
     public phase: GamePhase = 'PLAYING';
     public applause = 0;
@@ -46,6 +53,11 @@ export class GameState {
     constructor() {
         this.bestApplause = parseInt(localStorage.getItem('showman_best_applause') || '0', 10);
     }
+
+    public recordDashAttempt(onBeat: boolean): void {
+        this.dashesTotal++;
+        if (onBeat) this.dashesOnBeat++;
+    }   
 
     public togglePause(): boolean {
         if (this.phase === 'GAME_OVER' || this.phase === 'VICTORY_CHOICE') return false;

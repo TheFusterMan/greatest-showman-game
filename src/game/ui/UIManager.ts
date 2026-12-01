@@ -329,7 +329,7 @@ export class UIManager {
             color: '#e2e8f0',
         }).setOrigin(0.5).setDepth(22);
 
-        retryBtn.on('pointerdown', () => this.scene.scene.restart());
+        retryBtn.on('pointerdown', () => this.scene.scene.restart({ source: 'retry_button' }));
         menuBtn.on('pointerdown', () => this.scene.scene.start('MenuScene'));
     }
 
