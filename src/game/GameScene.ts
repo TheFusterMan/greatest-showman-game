@@ -86,7 +86,7 @@ export class GameScene extends Phaser.Scene {
 
     // Применяем мета-модификаторы (жизни и стартовый хайп) к HUD
     this.ui.updateLives(this.state.lives, this.state.maxLives);
-    this.ui.updateScore(0, this.state.hype);
+    this.updateScore();
 
     this.isDashing = false;
     this.dashTimer = 0;
@@ -172,6 +172,7 @@ export class GameScene extends Phaser.Scene {
         duration_sec: Math.round(this.state.gameTime),
       });
       this.state.isEndlessBish = true;
+      this.updateScore();
       this.state.phase = 'PLAYING';
       this.touch.setGameplayVisible(true);
       this.ui.showPhaseAlert(4);
@@ -370,7 +371,7 @@ export class GameScene extends Phaser.Scene {
 
           if (earned) {
             this.ui.showFloatingScore(this.showman.x, this.showman.y, bonus);
-            this.ui.updateScore(this.state.applause, this.state.hype);
+            this.updateScore();
           } else {
             this.ui.showRhythmFeedback('★ К СОФИТУ! ★', '#fbbf24');
           }
@@ -449,7 +450,7 @@ export class GameScene extends Phaser.Scene {
       if (damageResult.tookDamage) {
         AudioSystem.damageSound();
         this.ui.updateLives(damageResult.remainingLives, this.state.maxLives);
-        this.ui.updateScore(this.state.applause, this.state.hype);
+        this.updateScore();
 
         if (!damageResult.survives) {
           this.sendGameOverAnalytics(this.state.isEndlessBish ? 'defeat_in_endless' : 'defeat');
@@ -488,7 +489,7 @@ export class GameScene extends Phaser.Scene {
       this.particles.createConfettiExplosion(collision.armorBrokenAt.x, collision.armorBrokenAt.y);
       AudioSystem.perfectChime();
       this.state.registerArmorBroken();
-      this.ui.updateScore(this.state.applause, this.state.hype);
+      this.updateScore();
       this.ui.showFloatingText(collision.armorBrokenAt.x, collision.armorBrokenAt.y, 'БРОНЯ СБИТА!', '#c084fc');
       this.cameras.main.shake(90, 0.01);
     }
@@ -496,7 +497,7 @@ export class GameScene extends Phaser.Scene {
     if (collision.defeatedAt) {
       this.particles.createConfettiExplosion(collision.defeatedAt.x, collision.defeatedAt.y);
       this.state.registerCriticDefeated();
-      this.ui.updateScore(this.state.applause, this.state.hype);
+      this.updateScore();
       this.cameras.main.shake(120, 0.015);
 
       this.bonusManager.trySpawnFromCritic(
@@ -537,7 +538,7 @@ export class GameScene extends Phaser.Scene {
         this.particles.createConfettiExplosion(pos.x, pos.y);
         this.state.registerCriticDefeated();
       });
-      this.ui.updateScore(this.state.applause, this.state.hype);
+      this.updateScore();
       this.cameras.main.shake(200, 0.025);
       this.ui.showRhythmFeedback('⚡ ОВАЦИЯ! ЗАЛ В ВОСТОРГЕ', '#facc15');
     }
@@ -549,7 +550,7 @@ export class GameScene extends Phaser.Scene {
       AudioSystem.spotlightChime();
 
       const result = this.state.registerSpotlightCaught();
-      this.ui.updateScore(this.state.applause, this.state.hype);
+      this.updateScore();
 
       if (this.state.currentStage === 1) {
         const left = GAME_CONFIG.phase2TargetSpotlights - this.state.spotlightsCaught;
@@ -640,6 +641,14 @@ export class GameScene extends Phaser.Scene {
     for (let y = 0; y < height; y += 36) {
       stageGfx.lineBetween(0, y, width, y);
     }
+  }
+
+  private updateScore(): void {
+    const { applause, hype, isEndlessBish } = this.state;
+    const rewardOnDefeat = isEndlessBish
+      ? MetaProgress.calculateRunReward(applause, false, isEndlessBish)
+      : undefined;
+    this.ui.updateScore(applause, hype, rewardOnDefeat);
   }
 
   private sendGameOverAnalytics(outcome: 'defeat' | 'defeat_in_endless' | 'victory_exit'): void {

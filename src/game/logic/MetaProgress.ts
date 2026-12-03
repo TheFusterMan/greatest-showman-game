@@ -104,16 +104,19 @@ export class MetaProgress {
         return 'unlocked';
     }
 
-    public static rewardRun(applause: number, isVictory: boolean, isEndlessBish: boolean): number {
-        const data = this.load();
-
+    public static calculateRunReward(applause: number, isVictory: boolean, isEndlessBish: boolean): number {
         // Корень сглаживает рост очков от высокого хайпа:
         // ~40 000 -> 2 ★ | ~90 000 -> 3 ★ | ~250 000 -> 5 ★ | ~1 000 000 -> 10 ★
         let earned = applause > 0 ? Math.max(2, Math.floor(Math.sqrt(applause) * 0.01)) : 1;
 
         if (isVictory) earned += 4;
         if (isEndlessBish) earned = Math.round(earned * 1.5);
+        return earned;
+    }
 
+    public static rewardRun(applause: number, isVictory: boolean, isEndlessBish: boolean): number {
+        const data = this.load();
+        const earned = this.calculateRunReward(applause, isVictory, isEndlessBish);
         data.stars += earned;
         data.runsCount++;
         if (isVictory) data.victories++;

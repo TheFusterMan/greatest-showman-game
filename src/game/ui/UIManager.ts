@@ -26,7 +26,7 @@ export class UIManager {
             fontSize: '26px',
         }).setDepth(5);
 
-        this.applauseText = scene.add.text(28, 56, '0 ★  (x1)', {
+        this.applauseText = scene.add.text(28, 56, '', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '22px',
             color: '#fef08a',
@@ -95,8 +95,11 @@ export class UIManager {
         this.beatBar.update(progress, windowRatio, inWindow, isBeat);
     }
 
-    public updateScore(applause: number, hype: number): void {
-        this.applauseText.setText(`${applause.toLocaleString()} ★  (x${hype})`);
+    public updateScore(applause: number, hype: number, rewardOnDefeat?: number): void {
+        const score = `Овации: ${applause.toLocaleString()} (x${hype})`;
+        this.applauseText.setText(rewardOnDefeat === undefined
+            ? score
+            : `${score}\nПри поражении: +${rewardOnDefeat} ★`);
     }
 
     public updateAct(actRoman: string): void {
