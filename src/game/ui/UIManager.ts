@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ARENA } from '../viewport';
 import { GAME_CONFIG } from '../logic/rules';
 import { BeatBar } from './BeatBar';
 
@@ -16,11 +17,10 @@ export class UIManager {
     private livesText: Phaser.GameObjects.Text;
 
     private floatingPool: Phaser.GameObjects.Text[] = [];
-    private lastPhaseKey = '';
     private lastSlowMoText = '';
 
     constructor(private scene: Phaser.Scene) {
-        const { width, height } = scene.scale;
+        const { width, height } = ARENA;
 
         this.livesText = scene.add.text(28, 24, '❤️❤️❤️', {
             fontSize: '26px',
@@ -104,10 +104,6 @@ export class UIManager {
     }
 
     public updatePhase(currentStage: number, spotlightsCaught: number): void {
-        const key = `${currentStage}_${spotlightsCaught}`;
-        if (key === this.lastPhaseKey) return;
-        this.lastPhaseKey = key;
-
         if (currentStage === 1) {
             const target = GAME_CONFIG.phase2TargetSpotlights;
             const filled = Math.min(target, spotlightsCaught);
@@ -199,7 +195,7 @@ export class UIManager {
     }
 
     public showPhaseAlert(stage: number): void {
-        const { width, height } = this.scene.scale;
+        const { width, height } = ARENA;
         let msg = '★ ФАЗА 2: АНШЛАГ! ★\nПОЯВИЛИСЬ БРОНИРОВАННЫЕ КРИТИКИ (2 УДАРА)';
         let color = '#f97316';
 
@@ -232,7 +228,7 @@ export class UIManager {
     }
 
     public showVictoryChoice(applause: number): Phaser.GameObjects.Container {
-        const { width, height } = this.scene.scale;
+        const { width, height } = ARENA;
         const overlay = this.scene.add.container(width / 2, height / 2).setDepth(32);
 
         const bg = this.scene.add.rectangle(0, 0, width, height, 0x0a0205, 0.85);
@@ -269,7 +265,7 @@ export class UIManager {
     }
 
     public showGameOver(applause: number, actRoman: string, bestApplause = 0, earnedStars = 0): void {
-        const { width, height } = this.scene.scale;
+        const { width, height } = ARENA;
         this.beatBar.setVisible(false);
         this.scene.add.rectangle(width / 2, height / 2, width, height, 0x110206, 0.9).setDepth(20);
 

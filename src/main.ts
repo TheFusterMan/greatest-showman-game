@@ -10,20 +10,14 @@ async function bootstrap() {
         ]);
     } catch {}
 
-    createGame('game');
-
-    const loader = document.getElementById('loader');
-    if (loader) {
-        const waitForCanvas = () => {
-            if (document.querySelector('#game canvas')) {
-                loader.classList.add('hidden');
-                setTimeout(() => loader.remove(), 300);
-            } else {
-                requestAnimationFrame(waitForCanvas);
-            }
-        };
-        requestAnimationFrame(waitForCanvas);
-    }
+    const game = createGame('game');
+    game.events.once('menu-ready', () => {
+        const loader = document.getElementById('loader');
+        if (loader) {
+            loader.classList.add('hidden');
+            setTimeout(() => loader.remove(), 300);
+        }
+    });
 }
 
 bootstrap();
@@ -58,16 +52,3 @@ window.addEventListener('resize', () => {
         window.dispatchEvent(new Event('blur'));
     }
 });
-
-const loader = document.getElementById('loader');
-if (loader) {
-    const waitForCanvas = () => {
-        if (document.querySelector('#game canvas')) {
-            loader.classList.add('hidden');
-            setTimeout(() => loader.remove(), 300);
-        } else {
-            requestAnimationFrame(waitForCanvas);
-        }
-    };
-    requestAnimationFrame(waitForCanvas);
-}

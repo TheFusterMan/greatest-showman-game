@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { artImage, drawStage, Performer } from './art';
+import { ARENA, setupArenaCamera, shakeArena } from './viewport';
 import { GameState } from './logic/GameState';
 import { MetaProgress } from './logic/MetaProgress';
 import { CriticManager } from './entities/CriticManager';
@@ -19,10 +21,10 @@ export class GameScene extends Phaser.Scene {
   private debugPanel!: DebugPanel;
   private touch!: TouchControls;
 
-  private showman!: Phaser.GameObjects.Rectangle;
+  private showman!: Performer;
   private rhythmRing!: Phaser.GameObjects.Arc;
   private shrinkingRing!: Phaser.GameObjects.Arc;
-  private spotlight!: Phaser.GameObjects.Arc;
+  private spotlight!: Phaser.GameObjects.Image;
   private critics!: CriticManager;
 
   private spotlightPointer!: Phaser.GameObjects.Text | null;
@@ -59,7 +61,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    const { width, height } = this.scale;
+    setupArenaCamera(this);
+    const { width, height } = ARENA;
 
     this.state = new GameState();
     const upg = MetaProgress.load().upgrades;
@@ -87,6 +90,7 @@ export class GameScene extends Phaser.Scene {
     // Применяем мета-модификаторы (жизни и стартовый хайп) к HUD
     this.ui.updateLives(this.state.lives, this.state.maxLives);
     this.ui.updateScore(0, this.state.hype);
+    this.ui.updatePhase(this.state.currentStage, this.state.spotlightsCaught);
 
     this.isDashing = false;
     this.dashTimer = 0;
@@ -98,23 +102,21 @@ export class GameScene extends Phaser.Scene {
     this.wasLethal = false;
     this.canRestart = false;
 
-    this.drawWoodenStage(width, height);
+    drawStage(this);
 
     this.slowMoVignette = this.add.rectangle(width / 2, height / 2, width, height, 0x0284c7, 0)
         .setDepth(1.2);
 
-    this.spotlight = this.add.circle(width * 0.78, height * 0.5, 30, 0xfacc15, 0.95);
-    this.spotlight.setStrokeStyle(3, 0xffffff);
+    this.spotlight = artImage(this, width * 0.78, height * 0.5, 'SPOTLIGHT', 62);
 
-    this.spotlightPointer = this.add.text(this.spotlight.x, this.spotlight.y - 42, '★ К СВЕТУ! ★', {
+    this.spotlightPointer = this.add.text(this.spotlight.x, this.spotlight.y + 44, '★ К СВЕТУ! ★', {
       fontFamily: "'Jost', sans-serif",
       fontSize: '14px',
       color: '#fef08a',
       fontStyle: 'bold',
     }).setOrigin(0.5);
 
-    this.showman = this.add.rectangle(width * 0.25, height * 0.5, 32, 32, this.state.mods.playerColor);
-    this.showman.setStrokeStyle(2, 0xfbbf24).setDepth(2);
+    this.showman = new Performer(this, width * 0.25, height * 0.5, this.state.mods.styleId);
 
     this.rhythmRing = this.add.circle(this.showman.x, this.showman.y, 36, 0xfbbf24, 0.08);
     this.rhythmRing.setStrokeStyle(2, 0xfbbf24, 0.45).setDepth(1.9);
@@ -186,20 +188,22 @@ export class GameScene extends Phaser.Scene {
     this.setupAutoPauseOnHide();
   }
 
+  private readonly readDebugMetrics = () => ({
+    bpm: this.state.getCurrentBpm(),
+    beatWindowMs: this.state.getCurrentBeatWindow() * 1000,
+    enemiesCount: this.critics.count,
+    particlesActive: this.particles.activeCount,
+    particlesPool: this.particles.poolSize,
+    stage: this.state.currentStage,
+    act: this.state.act,
+    hype: this.state.hype,
+    isCasual: this.state.isCasualMode,
+  });
+
   update(_time: number, delta: number): void {
     const seconds = Math.min(delta / 1000, 0.05);
 
-    this.debugPanel.update(seconds, {
-      bpm: this.state.getCurrentBpm(),
-      beatWindowMs: this.state.getCurrentBeatWindow() * 1000,
-      enemiesCount: this.critics.count,
-      particlesActive: this.particles.activeCount,
-      particlesPool: this.particles.poolSize,
-      stage: this.state.currentStage,
-      act: this.state.act,
-      hype: this.state.hype,
-      isCasual: this.state.isCasualMode,
-    });
+    this.debugPanel.update(seconds, this.readDebugMetrics);
 
     if (this.touch.isActive !== this.lastTouchMode) {
       this.lastTouchMode = this.touch.isActive;
@@ -247,7 +251,7 @@ export class GameScene extends Phaser.Scene {
 
     if (this.state.invulnerableTimer > 0) {
       this.state.invulnerableTimer -= seconds;
-      this.showman.setAlpha(Math.sin(this.time.now * 0.03) > 0 ? 0.3 : 1);
+      this.showman.setAlpha(Math.sin(this.time.now * 0.03) > 0 ? 0.62 : 1);
     } else {
       this.showman.setAlpha(1);
     }
@@ -288,8 +292,6 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleRhythm(seconds: number): void {
-    this.ui.updatePhase(this.state.currentStage, this.state.spotlightsCaught);
-
     const tick = this.state.updateBeat(seconds);
     const beatTime = 60 / this.state.getCurrentBpm();
     const windowRatio = this.state.getCurrentBeatWindow() / beatTime;
@@ -375,7 +377,7 @@ export class GameScene extends Phaser.Scene {
             this.ui.showRhythmFeedback('★ К СОФИТУ! ★', '#fbbf24');
           }
 
-          this.cameras.main.shake(70, 0.01);
+          shakeArena(this, 70, 0.01);
         } else {
           this.ui.showRhythmFeedback('БЕЗОПАСНЫЙ ШАГ', '#22c55e');
         }
@@ -386,12 +388,13 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
+    const dashSeconds = this.isDashing ? Math.min(seconds, this.dashTimer) : 0;
     if (this.isDashing) {
-      this.dashTimer -= seconds;
+      this.dashTimer -= dashSeconds;
       this.particles.spawnDanceDust(this.showman.x, this.showman.y);
       if (this.dashTimer <= 0) {
         this.isDashing = false;
-        this.dashGraceTimer = GAME_CONFIG.dashGraceDuration;
+        this.dashGraceTimer = GAME_CONFIG.dashGraceDuration - (seconds - dashSeconds);
       }
     } else if (this.dashGraceTimer > 0) {
       this.dashGraceTimer -= seconds;
@@ -400,11 +403,7 @@ export class GameScene extends Phaser.Scene {
     const isLethal = this.isDashing || this.dashGraceTimer > 0;
     if (isLethal !== this.wasLethal) {
       this.wasLethal = isLethal;
-      if (isLethal) {
-        this.showman.setFillStyle(0xfacc15).setStrokeStyle(3, 0xffffff);
-      } else {
-        this.showman.setFillStyle(this.state.mods.playerColor).setStrokeStyle(2, 0xfbbf24);
-      }
+      this.showman.setDashing(isLethal);
     }
 
     let dx = 0;
@@ -419,22 +418,21 @@ export class GameScene extends Phaser.Scene {
       dy = this.touch.moveY;
     }
 
-    if (dx !== 0 || dy !== 0) {
-      this.lastMoveDir = { x: dx, y: dy };
+    const moving = dx !== 0 || dy !== 0;
+    if (moving) {
+      const length = Math.hypot(dx, dy);
+      this.lastMoveDir.x = dx / length;
+      this.lastMoveDir.y = dy / length;
     }
 
-    const moveX = (this.isDashing && dx === 0 && dy === 0) ? this.lastMoveDir.x : dx;
-    const moveY = (this.isDashing && dx === 0 && dy === 0) ? this.lastMoveDir.y : dy;
+    // Если рывок закончился посреди кадра, остаток времени идёт на обычный шаг.
+    const walkDistance = moving ? (seconds - dashSeconds) * GAME_CONFIG.playerSpeed * this.state.mods.speedMult : 0;
+    const distance = dashSeconds * GAME_CONFIG.dashSpeed + walkDistance;
+    this.showman.x += this.lastMoveDir.x * distance;
+    this.showman.y += this.lastMoveDir.y * distance;
 
-    if (moveX !== 0 || moveY !== 0) {
-      const speed = this.isDashing ? GAME_CONFIG.dashSpeed : GAME_CONFIG.playerSpeed * this.state.mods.speedMult;
-      const len = Math.hypot(moveX, moveY);
-      this.showman.x += (moveX / len) * speed * seconds;
-      this.showman.y += (moveY / len) * speed * seconds;
-    }
-
-    this.showman.x = Phaser.Math.Clamp(this.showman.x, 24, this.scale.width - 24);
-    this.showman.y = Phaser.Math.Clamp(this.showman.y, 76, this.scale.height - 45);
+    this.showman.x = Phaser.Math.Clamp(this.showman.x, 24, ARENA.width - 24);
+    this.showman.y = Phaser.Math.Clamp(this.showman.y, 76, ARENA.height - 45);
   }
 
   private updateCritics(seconds: number): void {
@@ -458,7 +456,7 @@ export class GameScene extends Phaser.Scene {
           this.rhythmRing.setVisible(false);
           this.shrinkingRing.setVisible(false);
           this.cameras.main.flash(350, 255, 255, 255, false);
-          this.cameras.main.shake(300, 0.03);
+          shakeArena(this, 300, 0.03);
 
           const earned = MetaProgress.rewardRun(
               this.state.applause,
@@ -479,7 +477,7 @@ export class GameScene extends Phaser.Scene {
         }
 
         this.cameras.main.flash(220, 225, 29, 72, false);
-        this.cameras.main.shake(120, 0.015);
+        shakeArena(this, 120, 0.015);
         this.ui.showRhythmFeedback('ОШИБКА! ЗАЛ НЕДОВОЛЕН', '#ef4444');
       }
     }
@@ -490,14 +488,14 @@ export class GameScene extends Phaser.Scene {
       this.state.registerArmorBroken();
       this.ui.updateScore(this.state.applause, this.state.hype);
       this.ui.showFloatingText(collision.armorBrokenAt.x, collision.armorBrokenAt.y, 'БРОНЯ СБИТА!', '#c084fc');
-      this.cameras.main.shake(90, 0.01);
+      shakeArena(this, 90, 0.01);
     }
 
     if (collision.defeatedAt) {
       this.particles.createConfettiExplosion(collision.defeatedAt.x, collision.defeatedAt.y);
       this.state.registerCriticDefeated();
       this.ui.updateScore(this.state.applause, this.state.hype);
-      this.cameras.main.shake(120, 0.015);
+      shakeArena(this, 120, 0.015);
 
       this.bonusManager.trySpawnFromCritic(
           collision.defeatedAt.x,
@@ -538,7 +536,7 @@ export class GameScene extends Phaser.Scene {
         this.state.registerCriticDefeated();
       });
       this.ui.updateScore(this.state.applause, this.state.hype);
-      this.cameras.main.shake(200, 0.025);
+      shakeArena(this, 200, 0.025);
       this.ui.showRhythmFeedback('⚡ ОВАЦИЯ! ЗАЛ В ВОСТОРГЕ', '#facc15');
     }
   }
@@ -549,6 +547,7 @@ export class GameScene extends Phaser.Scene {
       AudioSystem.spotlightChime();
 
       const result = this.state.registerSpotlightCaught();
+      this.ui.updatePhase(this.state.currentStage, this.state.spotlightsCaught);
       this.ui.updateScore(this.state.applause, this.state.hype);
 
       if (this.state.currentStage === 1) {
@@ -585,8 +584,8 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.flash(90, 254, 240, 138, false);
 
       this.spotlight.setPosition(
-          Phaser.Math.Between(80, this.scale.width - 80),
-          Phaser.Math.Between(110, this.scale.height - 95)
+          Phaser.Math.Between(80, ARENA.width - 80),
+          Phaser.Math.Between(110, ARENA.height - 95)
       );
 
       const maxEnemies = Math.min(6, 2 + this.state.act);
@@ -633,13 +632,22 @@ export class GameScene extends Phaser.Scene {
     return romans[act - 1] || act.toString();
   }
 
-  private drawWoodenStage(width: number, height: number): void {
-    this.add.rectangle(width / 2, height / 2, width, height, 0x180509);
-    const stageGfx = this.add.graphics();
-    stageGfx.lineStyle(1, 0x2d0c14, 0.7);
-    for (let y = 0; y < height; y += 36) {
-      stageGfx.lineBetween(0, y, width, y);
-    }
+  private sendGameOverAnalytics(outcome: 'defeat' | 'defeat_in_endless' | 'victory_exit'): void {
+    if (this.state.gameOverTracked) return;
+    this.state.gameOverTracked = true;
+
+    track('game_over', {
+      run_id: this.state.runId,
+      stage: this.state.currentStage,
+      act: this.state.act,
+      spotlights_caught: this.state.spotlightsCaught,
+      applause: this.state.applause,
+      duration_sec: Math.round(this.state.gameTime),
+      outcome,
+      dashes_total: this.state.dashesTotal,
+      dashes_on_beat: this.state.dashesOnBeat,
+      used_casual: this.state.usedCasualInRun,
+    });
   }
 
   private sendGameOverAnalytics(outcome: 'defeat' | 'defeat_in_endless' | 'victory_exit'): void {

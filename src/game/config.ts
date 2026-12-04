@@ -1,23 +1,26 @@
 import Phaser from 'phaser';
+import { renderSize, watchRenderSize } from './viewport';
 import { GameScene } from './GameScene';
 import { TutorialScene } from './TutorialScene';
 import { MenuScene } from './MenuScene';
 
 export function createGame(parent: string): Phaser.Game {
+  const host = document.getElementById(parent) ?? document.body;
   const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
-    parent,
+    parent: host,
+    input: { activePointers: 2 },
+    callbacks: { postBoot: game => watchRenderSize(game, host) },
     backgroundColor: '#180509',
     scene: [MenuScene, TutorialScene, GameScene],
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: 1024,
-      height: 576,
+      ...renderSize(host),
     },
     render: {
       powerPreference: 'high-performance',
-      roundPixels: true,
+      roundPixels: false,
     }
   };
 

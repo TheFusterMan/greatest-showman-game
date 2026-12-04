@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ARENA } from '../viewport';
 import { GAME_VERSION } from '../logic/rules';
 
 export interface DebugMetrics {
@@ -23,7 +24,7 @@ export class DebugPanel {
     private updateTimer = 0;
 
     constructor(private scene: Phaser.Scene) {
-        const { width, height } = scene.scale;
+        const { width, height } = ARENA;
 
         // Всегда видимый бейдж версии в правом нижнем углу (кликабельный)
         this.versionLabel = scene.add.text(width - 16, height - 16, `v${GAME_VERSION} [F3]`, {
@@ -64,7 +65,7 @@ export class DebugPanel {
         this.versionLabel.setColor(this.isVisible ? '#4ade80' : '#94a3b8');
     }
 
-    public update(seconds: number, metrics: DebugMetrics): void {
+    public update(seconds: number, readMetrics: () => DebugMetrics): void {
         if (Phaser.Input.Keyboard.JustDown(this.f3Key)) {
             this.toggle();
         }
@@ -76,6 +77,7 @@ export class DebugPanel {
         if (this.updateTimer < 0.15) return;
         this.updateTimer = 0;
 
+        const metrics = readMetrics();
         const fps = Math.round(this.scene.game.loop.actualFps);
 
         this.debugText.setText([

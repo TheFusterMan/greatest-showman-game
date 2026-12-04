@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { artImage } from '../art';
 import { GAME_CONFIG } from '../logic/rules';
 
 export type BonusType = 'SLOW_MO' | 'HEAL' | 'SHOCKWAVE';
@@ -27,22 +28,18 @@ export class BonusManager {
         const container = this.scene.add.container(-200, -200).setDepth(2).setVisible(false).setActive(false);
 
         let color = 0x38bdf8;
-        let icon = '⌛';
         let label = 'ВРЕМЯ';
 
         if (type === 'HEAL') {
             color = 0xf43f5e;
-            icon = '❤️';
             label = 'БИС!';
         } else if (type === 'SHOCKWAVE') {
             color = 0xfacc15;
-            icon = '⚡';
             label = 'ВОЛНА';
         }
 
         const aura = this.scene.add.circle(0, 0, 18, color, 0.25);
-        const core = this.scene.add.circle(0, 0, 13, color, 0.85).setStrokeStyle(2, 0xffffff);
-        const iconText = this.scene.add.text(0, -1, icon, { fontSize: '14px' }).setOrigin(0.5);
+        const icon = artImage(this.scene, 0, 0, type, 28);
         const labelText = this.scene.add.text(0, 20, label, {
             fontFamily: "'Jost', sans-serif",
             fontSize: '10px',
@@ -52,7 +49,7 @@ export class BonusManager {
             strokeThickness: 2,
         }).setOrigin(0.5);
 
-        container.add([aura, core, iconText, labelText]);
+        container.add([aura, icon, labelText]);
 
         return { container, aura, type, life: 0, baseY: 0, age: 0, active: false };
     }
