@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { artImage, drawStage, loadArt } from './art';
 import { ARENA, setupArenaCamera, shakeArena } from './viewport';
 import { AudioSystem } from './audio/AudioSystem';
 import { GAME_VERSION } from './logic/rules';
@@ -10,14 +11,15 @@ export class MenuScene extends Phaser.Scene {
         super('MenuScene');
     }
 
+    preload(): void {
+        loadArt(this);
+    }
+
     create(): void {
         setupArenaCamera(this);
         const { width, height } = ARENA;
 
-        this.add.rectangle(width / 2, height / 2, width, height, 0x180509);
-        const gfx = this.add.graphics();
-        gfx.lineStyle(1, 0x2d0c14, 0.7);
-        for (let y = 0; y < height; y += 36) gfx.lineBetween(0, y, width, y);
+        drawStage(this);
 
         const meta = MetaProgress.load();
         const best = parseInt(localStorage.getItem('showman_best_applause') || '0', 10);
@@ -62,8 +64,7 @@ export class MenuScene extends Phaser.Scene {
                 .setStrokeStyle(2, selected ? 0x4ade80 : unlocked ? 0xfbbf24 : 0x52525b)
                 .setInteractive({ useHandCursor: true });
 
-            // Иконка цвета артиста
-            this.add.rectangle(x - 145, y, 26, 26, style.color).setStrokeStyle(2, 0xffffff);
+            artImage(this, x - 148, y, style.id, 50);
 
             const status = selected ? '✓ ВЫБРАН' : unlocked ? 'ВЫБРАТЬ' : `🔒 ${style.cost} ★`;
             this.add.text(x - 118, y - 12, `${style.name}  [${status}]`, {
@@ -233,5 +234,6 @@ export class MenuScene extends Phaser.Scene {
                 this.scene.restart();
             }
         });
+        this.game.events.emit('menu-ready');
     }
 }

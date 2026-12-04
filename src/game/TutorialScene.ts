@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { artImage, drawStage, Performer } from './art';
+import { MetaProgress } from './logic/MetaProgress';
 import { ARENA, setupArenaCamera, shakeArena } from './viewport';
 import { AudioSystem } from './audio/AudioSystem';
 import { ParticleManager } from './vfx/ParticleManager';
@@ -21,14 +23,14 @@ export class TutorialScene extends Phaser.Scene {
     private beatBar!: BeatBar;
     private touch!: TouchControls;
 
-    private showman!: Phaser.GameObjects.Rectangle;
+    private showman!: Performer;
     private rhythmRing!: Phaser.GameObjects.Arc;
     private shrinkingRing!: Phaser.GameObjects.Arc;
     private pauseOverlay!: Phaser.GameObjects.Container;
 
-    private dummyCritic: Phaser.GameObjects.Rectangle | null = null;
+    private dummyCritic: Phaser.GameObjects.Image | null = null;
     private dummyLabel: Phaser.GameObjects.Text | null = null;
-    private tutorialSpotlight: Phaser.GameObjects.Arc | null = null;
+    private tutorialSpotlight: Phaser.GameObjects.Image | null = null;
     private spotlightLabel: Phaser.GameObjects.Text | null = null;
 
     private stepCards: Phaser.GameObjects.Container[] = [];
@@ -81,13 +83,8 @@ export class TutorialScene extends Phaser.Scene {
         this.wasLethal = false;
         this.touchCooldown = 0;
 
-        this.add.rectangle(width / 2, height / 2, width, height, 0x180509);
-        const gfx = this.add.graphics();
-        gfx.lineStyle(1, 0x2d0c14, 0.7);
-        for (let y = 0; y < height; y += 36) gfx.lineBetween(0, y, width, y);
-
-        this.showman = this.add.rectangle(width * 0.28, height * 0.56, 32, 32, 0xd90429);
-        this.showman.setStrokeStyle(2, 0xfbbf24).setDepth(2);
+        drawStage(this);
+        this.showman = new Performer(this, width * 0.28, height * 0.56, MetaProgress.getRunModifiers().styleId);
 
         this.rhythmRing = this.add.circle(this.showman.x, this.showman.y, 36, 0xfbbf24, 0.08);
         this.rhythmRing.setStrokeStyle(2, 0xfbbf24, 0.5).setDepth(1.9);
@@ -308,11 +305,7 @@ export class TutorialScene extends Phaser.Scene {
         const isLethal = this.isDashing || this.dashGraceTimer > 0;
         if (isLethal !== this.wasLethal) {
             this.wasLethal = isLethal;
-            if (isLethal) {
-                this.showman.setFillStyle(0xfacc15).setStrokeStyle(3, 0xffffff);
-            } else {
-                this.showman.setFillStyle(0xd90429).setStrokeStyle(2, 0xfbbf24);
-            }
+            this.showman.setDashing(isLethal);
         }
 
         let dx = 0;
@@ -427,8 +420,7 @@ export class TutorialScene extends Phaser.Scene {
             const { width, height } = ARENA;
             this.beatBar.setVisible(true);
 
-            this.dummyCritic = this.add.rectangle(width * 0.72, height * 0.56, 30, 30, 0x64748b);
-            this.dummyCritic.setStrokeStyle(2, 0xf43f5e).setDepth(2);
+            this.dummyCritic = artImage(this, width * 0.72, height * 0.56, 'NORMAL', 38).setDepth(2);
             this.dummyLabel = this.add.text(width * 0.72, height * 0.56 - 30, '▼ КРИТИК (СБЕЙ!)', {
                 fontFamily: "'Jost', sans-serif",
                 fontSize: '13px',
@@ -438,8 +430,7 @@ export class TutorialScene extends Phaser.Scene {
         } else if (step === 4) {
             const { width, height } = ARENA;
 
-            this.tutorialSpotlight = this.add.circle(width * 0.5, height * 0.56, 28, 0xfacc15, 0.95)
-                .setStrokeStyle(3, 0xffffff).setDepth(2);
+            this.tutorialSpotlight = artImage(this, width * 0.5, height * 0.56, 'SPOTLIGHT', 58).setDepth(2);
             this.spotlightLabel = this.add.text(width * 0.5, height * 0.56 - 40, '★ СОФИТ ★', {
                 fontFamily: "'Jost', sans-serif",
                 fontSize: '14px',

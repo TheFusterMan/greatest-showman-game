@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { artImage, drawStage, Performer } from './art';
 import { ARENA, setupArenaCamera, shakeArena } from './viewport';
 import { GameState } from './logic/GameState';
 import { MetaProgress } from './logic/MetaProgress';
@@ -20,10 +21,10 @@ export class GameScene extends Phaser.Scene {
   private debugPanel!: DebugPanel;
   private touch!: TouchControls;
 
-  private showman!: Phaser.GameObjects.Rectangle;
+  private showman!: Performer;
   private rhythmRing!: Phaser.GameObjects.Arc;
   private shrinkingRing!: Phaser.GameObjects.Arc;
-  private spotlight!: Phaser.GameObjects.Arc;
+  private spotlight!: Phaser.GameObjects.Image;
   private critics!: CriticManager;
 
   private spotlightPointer!: Phaser.GameObjects.Text | null;
@@ -101,23 +102,21 @@ export class GameScene extends Phaser.Scene {
     this.wasLethal = false;
     this.canRestart = false;
 
-    this.drawWoodenStage(width, height);
+    drawStage(this);
 
     this.slowMoVignette = this.add.rectangle(width / 2, height / 2, width, height, 0x0284c7, 0)
         .setDepth(1.2);
 
-    this.spotlight = this.add.circle(width * 0.78, height * 0.5, 30, 0xfacc15, 0.95);
-    this.spotlight.setStrokeStyle(3, 0xffffff);
+    this.spotlight = artImage(this, width * 0.78, height * 0.5, 'SPOTLIGHT', 62);
 
-    this.spotlightPointer = this.add.text(this.spotlight.x, this.spotlight.y - 42, '★ К СВЕТУ! ★', {
+    this.spotlightPointer = this.add.text(this.spotlight.x, this.spotlight.y + 44, '★ К СВЕТУ! ★', {
       fontFamily: "'Jost', sans-serif",
       fontSize: '14px',
       color: '#fef08a',
       fontStyle: 'bold',
     }).setOrigin(0.5);
 
-    this.showman = this.add.rectangle(width * 0.25, height * 0.5, 32, 32, this.state.mods.playerColor);
-    this.showman.setStrokeStyle(2, 0xfbbf24).setDepth(2);
+    this.showman = new Performer(this, width * 0.25, height * 0.5, this.state.mods.styleId);
 
     this.rhythmRing = this.add.circle(this.showman.x, this.showman.y, 36, 0xfbbf24, 0.08);
     this.rhythmRing.setStrokeStyle(2, 0xfbbf24, 0.45).setDepth(1.9);
@@ -252,7 +251,7 @@ export class GameScene extends Phaser.Scene {
 
     if (this.state.invulnerableTimer > 0) {
       this.state.invulnerableTimer -= seconds;
-      this.showman.setAlpha(Math.sin(this.time.now * 0.03) > 0 ? 0.3 : 1);
+      this.showman.setAlpha(Math.sin(this.time.now * 0.03) > 0 ? 0.62 : 1);
     } else {
       this.showman.setAlpha(1);
     }
@@ -404,11 +403,7 @@ export class GameScene extends Phaser.Scene {
     const isLethal = this.isDashing || this.dashGraceTimer > 0;
     if (isLethal !== this.wasLethal) {
       this.wasLethal = isLethal;
-      if (isLethal) {
-        this.showman.setFillStyle(0xfacc15).setStrokeStyle(3, 0xffffff);
-      } else {
-        this.showman.setFillStyle(this.state.mods.playerColor).setStrokeStyle(2, 0xfbbf24);
-      }
+      this.showman.setDashing(isLethal);
     }
 
     let dx = 0;
@@ -637,13 +632,22 @@ export class GameScene extends Phaser.Scene {
     return romans[act - 1] || act.toString();
   }
 
-  private drawWoodenStage(width: number, height: number): void {
-    this.add.rectangle(width / 2, height / 2, width, height, 0x180509);
-    const stageGfx = this.add.graphics();
-    stageGfx.lineStyle(1, 0x2d0c14, 0.7);
-    for (let y = 0; y < height; y += 36) {
-      stageGfx.lineBetween(0, y, width, y);
-    }
+  private sendGameOverAnalytics(outcome: 'defeat' | 'defeat_in_endless' | 'victory_exit'): void {
+    if (this.state.gameOverTracked) return;
+    this.state.gameOverTracked = true;
+
+    track('game_over', {
+      run_id: this.state.runId,
+      stage: this.state.currentStage,
+      act: this.state.act,
+      spotlights_caught: this.state.spotlightsCaught,
+      applause: this.state.applause,
+      duration_sec: Math.round(this.state.gameTime),
+      outcome,
+      dashes_total: this.state.dashesTotal,
+      dashes_on_beat: this.state.dashesOnBeat,
+      used_casual: this.state.usedCasualInRun,
+    });
   }
 
   private sendGameOverAnalytics(outcome: 'defeat' | 'defeat_in_endless' | 'victory_exit'): void {

@@ -1,11 +1,14 @@
 import Phaser from 'phaser';
+import { ART_FRAMES, artImage } from '../art';
 import { ARENA } from '../viewport';
 import { GAME_CONFIG } from '../logic/rules';
 
 export type CriticKind = 'NORMAL' | 'ARMORED' | 'SPRINTER';
 
 export interface Enemy {
-    obj: Phaser.GameObjects.Rectangle;
+    obj: Phaser.GameObjects.Container;
+    art: Phaser.GameObjects.Image;
+    marker: Phaser.GameObjects.Ellipse;
     kind: CriticKind;
     hp: number;
     speed: number;
@@ -28,11 +31,9 @@ export class CriticManager {
         const x = width - 120;
         const y = height / 2;
 
-        const criticObj = this.scene.add.rectangle(x, y, 28, 28, 0x475569);
-        criticObj.setStrokeStyle(1, 0x94a3b8).setDepth(1);
-        this.enemies.push({ obj: criticObj, kind: 'NORMAL', hp: 1, speed: 110, hitCooldown: 0, burstTimer: 0 });
+        this.addCritic(x, y, 'NORMAL', 1, 110);
 
-        this.enemyHint = this.scene.add.text(x, y - 36, '▼ ТАРАНЬ В РИТМ! [ПРОБЕЛ]', {
+        this.enemyHint = this.scene.add.text(x, y - 36, '▼ ТАРАНЬ В РИТМ!', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '13px',
             color: '#f43f5e',
@@ -63,28 +64,16 @@ export class CriticManager {
             kind = 'ARMORED';
         }
 
-        let color = stage >= 2 ? 0xf97316 : 0x475569;
-        let strokeColor = stage >= 2 ? 0xfbbf24 : 0x94a3b8;
-        let strokeWidth = 1;
-        let size = 28;
-        let hp = 1;
+        this.addCritic(x, y, kind, stage, baseSpeed);
+    }
 
-        if (kind === 'ARMORED') {
-            color = 0x7e22ce;       // Фиолетовый бронированный
-            strokeColor = 0xe9d5ff;
-            strokeWidth = 3;
-            size = 33;
-            hp = 2;
-        } else if (kind === 'SPRINTER') {
-            color = 0xe11d48;       // Алый спринтер
-            strokeColor = 0xfef08a;
-            strokeWidth = 2;
-            size = 25;
-        }
-
-        const criticObj = this.scene.add.rectangle(x, y, size, size, color);
-        criticObj.setStrokeStyle(strokeWidth, strokeColor).setDepth(1);
-        this.enemies.push({ obj: criticObj, kind, hp, speed: baseSpeed, hitCooldown: 0, burstTimer: 0 });
+    private addCritic(x: number, y: number, kind: CriticKind, stage: number, speed: number): void {
+        const armored = kind === 'ARMORED';
+        const color = armored ? 0xb06cec : kind === 'SPRINTER' ? 0xf43f5e : stage >= 2 ? 0xf59e0b : 0x94a3b8;
+        const marker = this.scene.add.ellipse(0, 12, 28, 10, color, 0.45);
+        const art = artImage(this.scene, 0, 0, kind, armored ? 45 : 38);
+        const obj = this.scene.add.container(x, y, [marker, art]).setDepth(1);
+        this.enemies.push({ obj, art, marker, kind, hp: armored ? 2 : 1, speed, hitCooldown: 0, burstTimer: 0 });
     }
 
     public dismissHint(): void {
@@ -109,7 +98,8 @@ export class CriticManager {
             for (const e of this.enemies) {
                 if (e.kind === 'SPRINTER') {
                     e.burstTimer = 0.22;
-                    e.obj.setStrokeStyle(3, 0xffffff);
+                    e.marker.setFillStyle(0xfff3c4, 1).setScale(1.5);
+                    e.art.setAngle(e.art.flipX ? -10 : 10);
                 }
             }
         }
@@ -127,7 +117,8 @@ export class CriticManager {
             if (e.burstTimer > 0) {
                 e.burstTimer -= seconds;
                 if (e.burstTimer <= 0 && e.kind === 'SPRINTER') {
-                    e.obj.setStrokeStyle(2, 0xfef08a);
+                    e.marker.setFillStyle(0xf43f5e, 0.45).setScale(1);
+                    e.art.setAngle(0);
                 }
             }
 
@@ -146,6 +137,7 @@ export class CriticManager {
                 }
             }
 
+            e.art.flipX = playerX < e.obj.x;
             const baseAngle = Phaser.Math.Angle.Between(e.obj.x, e.obj.y, playerX, playerY);
             const flankOffset = Math.sin(timeNow * 0.002 + i) * 0.25;
             const moveAngle = baseAngle + flankOffset;
@@ -197,7 +189,8 @@ export class CriticManager {
                         // Сбиваем броню и отталкиваем врага
                         e.hp--;
                         e.hitCooldown = 0.38;
-                        e.obj.setFillStyle(0xc084fc).setStrokeStyle(1, 0xffffff).setSize(28, 28);
+                        e.art.setFrame(ART_FRAMES.NORMAL).setDisplaySize(38, 38);
+                        e.marker.setFillStyle(0xc084fc, 0.65);
                         const pushAngle = Phaser.Math.Angle.Between(playerX, playerY, e.obj.x, e.obj.y);
                         e.obj.x += Math.cos(pushAngle) * 65;
                         e.obj.y += Math.sin(pushAngle) * 65;
