@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ARENA, setupArenaCamera, shakeArena } from './viewport';
 import { AudioSystem } from './audio/AudioSystem';
 import { GAME_VERSION } from './logic/rules';
 import { MetaProgress, SHOWMAN_STYLES, UPGRADE_DEFS } from './logic/MetaProgress';
@@ -10,7 +11,8 @@ export class MenuScene extends Phaser.Scene {
     }
 
     create(): void {
-        const { width, height } = this.scale;
+        setupArenaCamera(this);
+        const { width, height } = ARENA;
 
         this.add.rectangle(width / 2, height / 2, width, height, 0x180509);
         const gfx = this.add.graphics();
@@ -82,7 +84,7 @@ export class MenuScene extends Phaser.Scene {
                 const res = MetaProgress.selectOrUnlockStyle(style.id);
                 if (res === 'no_money') {
                     AudioSystem.damageSound();
-                    this.cameras.main.shake(80, 0.005);
+                    shakeArena(this, 80, 0.005);
                 } else {
                     track('style_selected', { style_id: style.id, action: res });
                     AudioSystem.perfectChime();

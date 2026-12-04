@@ -19,6 +19,8 @@ interface DustParticle {
     maxLife: number;
 }
 
+const DUST_SIZE = 8;
+
 export class ParticleManager {
     private flyingConfetti: FlyingConfetti[] = [];
     private floorConfetti: FloorConfetti[] = [];
@@ -34,7 +36,7 @@ export class ParticleManager {
     constructor(private scene: Phaser.Scene) {
         // Предсоздаём пул при старте сцены (0 просадок во время игры)
         for (let i = 0; i < 100; i++) {
-            const rect = this.scene.add.rectangle(-100, -100, 6, 6, 0xffffff);
+            const rect = this.scene.add.rectangle(-100, -100, DUST_SIZE, DUST_SIZE, 0xffffff);
             rect.setVisible(false).setActive(false);
             this.pool.push(rect);
         }
@@ -52,14 +54,12 @@ export class ParticleManager {
         let rect = this.pool.pop();
         if (!rect) {
             if (this.activeCount >= this.MAX_POOL_SIZE) return null; // Защита от переполнения
-            rect = this.scene.add.rectangle(x, y, w, h, color, alpha);
+            rect = this.scene.add.rectangle(x, y, DUST_SIZE, DUST_SIZE, color, alpha);
         }
         rect.setPosition(x, y);
-        rect.setSize(w, h);
         rect.setDisplaySize(w, h);
         rect.setFillStyle(color, alpha);
         rect.setAngle(0);
-        rect.setScale(1);
         rect.setAlpha(alpha);
         rect.setVisible(true).setActive(true);
         return rect;
@@ -116,7 +116,7 @@ export class ParticleManager {
         if (this.dustCooldown > 0) return;
         this.dustCooldown = 0.03;
 
-        const spark = this.acquireRect(x, y, 8, 8, 0xfbbf24, 0.7);
+        const spark = this.acquireRect(x, y, DUST_SIZE, DUST_SIZE, 0xfbbf24, 0.7);
         if (!spark) return;
         spark.setDepth(0.3);
 

@@ -21,4 +21,4 @@ export const GAME_CONFIG = {
     slowMoSpeedMultiplier: 0.35, // Насколько медленнее ползут враги
 } as const;
 
-export const GAME_VERSION = '0.7.1-alpha';
+export const GAME_VERSION = '0.8.1-alpha';

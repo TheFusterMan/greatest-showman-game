@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ARENA } from '../viewport';
 import { AudioSystem } from '../audio/AudioSystem';
 
 export interface TouchControlCallbacks {
@@ -41,9 +42,7 @@ export class TouchControls {
     private toggleKeyT: Phaser.Input.Keyboard.Key;
 
     constructor(private scene: Phaser.Scene, private callbacks: TouchControlCallbacks) {
-        const { width, height } = scene.scale;
-
-        scene.input.addPointer(2);
+        const { width, height } = ARENA;
 
         this.restJoyX = 115;
         this.restJoyY = height - 105;
@@ -233,15 +232,15 @@ export class TouchControls {
     }
 
     private bindPointerEvents(): void {
-        const { width } = this.scene.scale;
+        const { width } = ARENA;
         const canvas = this.scene.game.canvas;
 
-        const toGameCoords = (clientX: number, clientY: number) => {
-            const rect = canvas.getBoundingClientRect();
-            if (rect.width <= 0 || rect.height <= 0) return null;
+        const toGameCoords = (pageX: number, pageY: number) => {
+            const bounds = this.scene.scale.canvasBounds;
+            if (!bounds.width || !bounds.height) return null;
             return {
-                x: ((clientX - rect.left) / rect.width) * this.scene.scale.width,
-                y: ((clientY - rect.top) / rect.height) * this.scene.scale.height,
+                x: (pageX - bounds.x) * ARENA.width / bounds.width,
+                y: (pageY - bounds.y) * ARENA.height / bounds.height,
             };
         };
 
@@ -257,18 +256,16 @@ export class TouchControls {
 
             if (!this.visible || !this.gameplayVisible) return;
 
-            if (pointer.x < width * 0.5 && this.activeTouchId === null && !this.mouseJoystickActive) {
-                if (pointer.wasTouch && 'changedTouches' in pointer.event) {
-                    const touch = (pointer.event as TouchEvent).changedTouches[0];
-                    if (touch) {
-                        this.activeTouchId = touch.identifier;
-                        this.startJoystickAt(pointer.x, pointer.y);
-                    }
+            const x = pointer.x * width / this.scene.scale.width;
+            const y = pointer.y * ARENA.height / this.scene.scale.height;
+            if (x < width * 0.5 && this.activeTouchId === null && !this.mouseJoystickActive) {
+                if (pointer.wasTouch) {
+                    this.activeTouchId = pointer.identifier;
                 } else {
                     this.mouseJoystickActive = true;
-                    this.startJoystickAt(pointer.x, pointer.y);
                 }
-            } else if (pointer.x >= width * 0.5 && pointer.y > 85) {
+                this.startJoystickAt(x, y);
+            } else if (x >= width * 0.5 && y > 85) {
                 this.triggerDashFeedback();
             }
         };
@@ -280,7 +277,7 @@ export class TouchControls {
 
             for (let i = 0; i < e.changedTouches.length; i++) {
                 const t = e.changedTouches[i];
-                const pos = toGameCoords(t.clientX, t.clientY);
+                const pos = toGameCoords(t.pageX, t.pageY);
                 if (!pos) continue;
 
                 if (pos.x < width * 0.5 && this.activeTouchId === null && !this.mouseJoystickActive) {
@@ -297,7 +294,7 @@ export class TouchControls {
             for (let i = 0; i < e.changedTouches.length; i++) {
                 const t = e.changedTouches[i];
                 if (t.identifier === this.activeTouchId) {
-                    const pos = toGameCoords(t.clientX, t.clientY);
+                    const pos = toGameCoords(t.pageX, t.pageY);
                     if (pos) this.updateJoystickVector(pos.x, pos.y);
                     break;
                 }
@@ -316,7 +313,7 @@ export class TouchControls {
 
         const onDomMouseMove = (e: MouseEvent) => {
             if (!this.mouseJoystickActive) return;
-            const pos = toGameCoords(e.clientX, e.clientY);
+            const pos = toGameCoords(e.pageX, e.pageY);
             if (pos) this.updateJoystickVector(pos.x, pos.y);
         };
 
@@ -352,7 +349,7 @@ export class TouchControls {
     }
 
     private startJoystickAt(gx: number, gy: number): void {
-        const { width, height } = this.scene.scale;
+        const { width, height } = ARENA;
         this.joyOriginX = Phaser.Math.Clamp(gx, 60, width * 0.45);
         this.joyOriginY = Phaser.Math.Clamp(gy, 110, height - 60);
 

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ARENA } from '../viewport';
 import { GAME_CONFIG } from '../logic/rules';
 
 export type CriticKind = 'NORMAL' | 'ARMORED' | 'SPRINTER';
@@ -23,7 +24,7 @@ export class CriticManager {
     }
 
     public spawnFirstCriticWithHint(): void {
-        const { width, height } = this.scene.scale;
+        const { width, height } = ARENA;
         const x = width - 120;
         const y = height / 2;
 
@@ -42,7 +43,7 @@ export class CriticManager {
     }
 
     public spawnSingleCritic(stage: number, isCasualMode: boolean): void {
-        const { width, height } = this.scene.scale;
+        const { width, height } = ARENA;
         const x = Math.random() > 0.5 ? 40 : width - 40;
         const y = Phaser.Math.Between(110, height - 80);
 
@@ -134,10 +135,13 @@ export class CriticManager {
                 if (i !== j) {
                     const other = this.enemies[j];
                     if (!other || !other.obj) continue;
-                    const distBetween = Phaser.Math.Distance.Between(e.obj.x, e.obj.y, other.obj.x, other.obj.y);
-                    if (distBetween < 26 && distBetween > 0) {
-                        e.obj.x += ((e.obj.x - other.obj.x) / distBetween) * 50 * seconds;
-                        e.obj.y += ((e.obj.y - other.obj.y) / distBetween) * 50 * seconds;
+                    const dx = e.obj.x - other.obj.x;
+                    const dy = e.obj.y - other.obj.y;
+                    const distanceSq = dx * dx + dy * dy;
+                    if (distanceSq < 26 * 26 && distanceSq > 0) {
+                        const push = 50 * seconds / Math.sqrt(distanceSq);
+                        e.obj.x += dx * push;
+                        e.obj.y += dy * push;
                     }
                 }
             }
