@@ -1,7 +1,8 @@
-export type GamePhase = 'PLAYING' | 'PAUSED' | 'VICTORY_CHOICE' | 'GAME_OVER';
-import { GAME_CONFIG } from './rules';
+import { GAME_CONFIG, judgeBeat } from './rules';
 import { MetaProgress } from './MetaProgress';
 import { safeUUID } from '../../analytics';
+
+export type GamePhase = 'PLAYING' | 'PAUSED' | 'VICTORY_CHOICE' | 'GAME_OVER';
 
 export interface BeatTick {
     isBeat: boolean;
@@ -28,7 +29,7 @@ export class GameState {
     private beatTimer = 0;
     private beatCounter = 0;
 
-    public beatBonusQuota = 6;
+    private beatBonusQuota: number = GAME_CONFIG.beatBonusesPerSpotlight;
     public gameTime = 0;
     public currentStage: 1 | 2 | 3 | 4 = 1;
 
@@ -57,7 +58,7 @@ export class GameState {
     public recordDashAttempt(onBeat: boolean): void {
         this.dashesTotal++;
         if (onBeat) this.dashesOnBeat++;
-    }   
+    }
 
     public togglePause(): boolean {
         if (this.phase === 'GAME_OVER' || this.phase === 'VICTORY_CHOICE') return false;
@@ -79,18 +80,9 @@ export class GameState {
         return (fair - factor * (fair - strict)) + this.mods.extraBeatWindow;
     }
 
-    public evaluateBeat(): { hit: boolean; rating: 'ОТЛИЧНО' | 'ХОРОШО' | 'РАНО' | 'ПОЗДНО' } {
-        const beatTime = 60 / this.getCurrentBpm();
-        const window = this.getCurrentBeatWindow();
-
-        let diff = this.beatTimer;
-        if (diff > beatTime / 2) diff = diff - beatTime;
-
-        const absDiff = Math.abs(diff);
-
-        if (absDiff <= window * 0.5) return { hit: true, rating: 'ОТЛИЧНО' };
-        else if (absDiff <= window) return { hit: true, rating: 'ХОРОШО' };
-        else return { hit: false, rating: diff < 0 ? 'РАНО' : 'ПОЗДНО' };
+    public evaluateBeat() {
+        const beatDuration = 60 / this.getCurrentBpm();
+        return judgeBeat(this.beatTimer, beatDuration, this.getCurrentBeatWindow());
     }
 
     public updateBeat(seconds: number): BeatTick {
@@ -143,7 +135,7 @@ export class GameState {
         this.spotlightsCaught++;
         this.applause += 300 * this.hype;
         this.hype++;
-        this.beatBonusQuota = 6;
+        this.beatBonusQuota = GAME_CONFIG.beatBonusesPerSpotlight;
         this.updateBestScore();
 
         let phaseSwitched = false;
@@ -167,7 +159,7 @@ export class GameState {
     public registerHitOnBeatBonus(): boolean {
         if (this.beatBonusQuota <= 0) return false;
         this.beatBonusQuota--;
-        this.applause += 100 * this.hype;
+        this.applause += GAME_CONFIG.onBeatPoints * this.hype;
         this.updateBestScore();
         return true;
     }

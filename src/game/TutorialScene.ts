@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { PlayerMovement } from './PlayerMovement';
 import { artImage, drawStage, Performer } from './art';
 import { MetaProgress } from './logic/MetaProgress';
 import { ARENA, setupArenaCamera, shakeArena } from './viewport';
@@ -6,16 +7,23 @@ import { AudioSystem } from './audio/AudioSystem';
 import { ParticleManager } from './vfx/ParticleManager';
 import { BeatBar } from './ui/BeatBar';
 import { TouchControls } from './ui/TouchControls';
-import { GAME_CONFIG } from './logic/rules';
+import { GAME_CONFIG, judgeBeat } from './logic/rules';
 import { track } from '../analytics';
 
-type Step = 1 | 2 | 3 | 4 | 5;
+// Номера шагов также передаются в цели Метрики.
+enum Step {
+    Walk = 1,
+    Rhythm = 2,
+    HitCritic = 3,
+    CollectSpotlight = 4,
+    Finished = 5,
+}
 
 export class TutorialScene extends Phaser.Scene {
     private tutorialStartTime = 0;
     private tutorialTrackedFinish = false;
 
-    private step: Step = 1;
+    private step: Step = Step.Walk;
     private stepTransitioning = false;
     private isPaused = false;
 
@@ -37,8 +45,7 @@ export class TutorialScene extends Phaser.Scene {
     private instructionText!: Phaser.GameObjects.Text;
     private warningText!: Phaser.GameObjects.Text;
 
-    private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-    private wasd!: Record<'up' | 'down' | 'left' | 'right', Phaser.Input.Keyboard.Key>;
+    private movement!: PlayerMovement;
     private spaceKey!: Phaser.Input.Keyboard.Key;
     private escKey!: Phaser.Input.Keyboard.Key;
 
@@ -46,14 +53,8 @@ export class TutorialScene extends Phaser.Scene {
     private beatCounter = 0;
     private beatHitsCount = 0;
 
-    private isDashing = false;
-    private dashTimer = 0;
-    private dashGraceTimer = 0;
-    private lastMoveDir = { x: 1, y: 0 };
-
     private ringFeedbackTimer = 0;
     private wasInWindow = false;
-    private wasLethal = false;
     private touchCooldown = 0;
     private lastTouchActive = false;
 
@@ -63,10 +64,20 @@ export class TutorialScene extends Phaser.Scene {
 
     create(): void {
         setupArenaCamera(this);
-        const { width, height } = ARENA;
         this.particles = new ParticleManager(this);
+        this.resetTutorial();
+        this.createStage();
+        this.createInstructions();
+        this.setupControls();
+        this.setStep(Step.Walk);
 
-        this.step = 1;
+        this.tutorialStartTime = this.time.now;
+        this.tutorialTrackedFinish = false;
+        track('tutorial_started');
+    }
+
+    private resetTutorial(): void {
+        this.step = Step.Walk;
         this.stepTransitioning = false;
         this.isPaused = false;
         this.stepCards = [];
@@ -74,15 +85,13 @@ export class TutorialScene extends Phaser.Scene {
         this.dummyLabel = null;
         this.tutorialSpotlight = null;
         this.spotlightLabel = null;
-        this.isDashing = false;
-        this.dashTimer = 0;
-        this.dashGraceTimer = 0;
-        this.lastMoveDir = { x: 1, y: 0 };
         this.ringFeedbackTimer = 0;
         this.wasInWindow = false;
-        this.wasLethal = false;
         this.touchCooldown = 0;
+    }
 
+    private createStage(): void {
+        const { width, height } = ARENA;
         drawStage(this);
         this.showman = new Performer(this, width * 0.28, height * 0.56, MetaProgress.getRunModifiers().styleId);
 
@@ -91,7 +100,10 @@ export class TutorialScene extends Phaser.Scene {
 
         this.shrinkingRing = this.add.circle(this.showman.x, this.showman.y, 36, 0xffffff, 0);
         this.shrinkingRing.setStrokeStyle(2, 0xffffff, 0.85).setDepth(1.9);
+    }
 
+    private createInstructions(): void {
+        const { width, height } = ARENA;
         this.createHeaderCards(width);
 
         this.instructionText = this.add.text(width / 2, height * 0.25, '', {
@@ -134,7 +146,10 @@ export class TutorialScene extends Phaser.Scene {
             AudioSystem.resume();
             this.startGame(true);
         });
+    }
 
+    private setupControls(): void {
+        const { width, height } = ARENA;
         // Подключаем мобильное тач-управление
         this.touch = new TouchControls(this, {
             onPauseToggle: () => this.togglePause(),
@@ -143,13 +158,9 @@ export class TutorialScene extends Phaser.Scene {
 
         this.pauseOverlay = this.createPauseOverlay(width, height);
 
-        this.cursors = this.input.keyboard!.createCursorKeys();
-        this.wasd = this.input.keyboard!.addKeys({
-            up: Phaser.Input.Keyboard.KeyCodes.W,
-            down: Phaser.Input.Keyboard.KeyCodes.S,
-            left: Phaser.Input.Keyboard.KeyCodes.A,
-            right: Phaser.Input.Keyboard.KeyCodes.D,
-        }) as any;
+        this.movement = new PlayerMovement(this.input.keyboard!, this.touch, this.showman, this.particles, {
+            left: 30, right: ARENA.width - 30, top: 130, bottom: ARENA.height - 95,
+        });
         this.spaceKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
         this.escKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.ESC);
 
@@ -160,12 +171,6 @@ export class TutorialScene extends Phaser.Scene {
             Phaser.Input.Keyboard.KeyCodes.LEFT,
             Phaser.Input.Keyboard.KeyCodes.RIGHT,
         ]);
-
-        this.setStep(1);
-
-        this.tutorialStartTime = this.time.now;
-        this.tutorialTrackedFinish = false;
-        track('tutorial_started');
     }
 
     update(_time: number, delta: number): void {
@@ -195,147 +200,95 @@ export class TutorialScene extends Phaser.Scene {
 
         if (this.stepTransitioning) return;
 
-        // Шаг 1: Движение (клавиатура ИЛИ тач-джойстик)
-        if (this.step === 1) {
-            const isMovingKeyboard =
-                this.wasd.left.isDown || this.wasd.right.isDown ||
-                this.wasd.up.isDown || this.wasd.down.isDown ||
-                this.cursors.left.isDown || this.cursors.right.isDown ||
-                this.cursors.up.isDown || this.cursors.down.isDown;
-            const isMovingTouch = this.touch.moveX !== 0 || this.touch.moveY !== 0;
+        switch (this.step) {
+            case Step.Walk:
+                if (this.movement.hasMoveInput) this.scheduleNextStep(Step.Rhythm);
+                break;
+            case Step.HitCritic:
+                this.checkDummyCollision();
+                break;
+            case Step.CollectSpotlight:
+                this.checkSpotlightPickup();
+                break;
+        }
+    }
 
-            if (isMovingKeyboard || isMovingTouch) {
-                this.stepTransitioning = true;
-                this.time.delayedCall(450, () => this.setStep(2));
-            }
-        }
-        // Шаг 3: Сбить манекен рывком
-        else if (this.step === 3 && this.dummyCritic) {
-            const dist = Phaser.Math.Distance.Between(
-                this.showman.x, this.showman.y,
-                this.dummyCritic.x, this.dummyCritic.y
-            );
-            const isLethal = this.isDashing || this.dashGraceTimer > 0;
+    private scheduleNextStep(nextStep: Step): void {
+        this.stepTransitioning = true;
+        this.time.delayedCall(450, () => this.setStep(nextStep));
+    }
 
-            if (dist < 38) {
-                if (isLethal) {
-                    this.particles.createConfettiExplosion(this.dummyCritic.x, this.dummyCritic.y);
-                    this.dummyCritic.destroy();
-                    this.dummyCritic = null;
-                    this.dummyLabel?.destroy();
-                    this.dummyLabel = null;
-                    this.warningText.setText('');
-                    AudioSystem.perfectChime();
-                    shakeArena(this, 120, 0.015);
-                    this.stepTransitioning = true;
-                    this.time.delayedCall(450, () => this.setStep(4));
-                } else if (this.touchCooldown <= 0) {
-                    this.touchCooldown = 0.7;
-                    const angle = Phaser.Math.Angle.Between(this.dummyCritic.x, this.dummyCritic.y, this.showman.x, this.showman.y);
-                    this.showman.x += Math.cos(angle) * 65;
-                    this.showman.y += Math.sin(angle) * 65;
-                    shakeArena(this, 90, 0.01);
-                    const actionKey = this.touch.isActive ? '[РЫВОК]' : '[ПРОБЕЛ]';
-                    this.warningText.setText(`ОСТОРОЖНО! Пешком критик бьёт!\nИди к нему и нажми ${actionKey} В РИТМ!`);
-                }
-            }
+    private checkDummyCollision(): void {
+        if (!this.dummyCritic) return;
+        const distance = Phaser.Math.Distance.Between(
+            this.showman.x, this.showman.y, this.dummyCritic.x, this.dummyCritic.y
+        );
+        if (distance >= 38) return;
+
+        if (this.movement.canHitCritic) {
+            this.particles.createConfettiExplosion(this.dummyCritic.x, this.dummyCritic.y);
+            this.dummyCritic.destroy();
+            this.dummyCritic = null;
+            this.dummyLabel?.destroy();
+            this.dummyLabel = null;
+            this.warningText.setText('');
+            AudioSystem.perfectChime();
+            shakeArena(this, 120, 0.015);
+            this.scheduleNextStep(Step.CollectSpotlight);
+        } else if (this.touchCooldown <= 0) {
+            this.touchCooldown = 0.7;
+            const angle = Phaser.Math.Angle.Between(this.dummyCritic.x, this.dummyCritic.y, this.showman.x, this.showman.y);
+            this.showman.x += Math.cos(angle) * 65;
+            this.showman.y += Math.sin(angle) * 65;
+            shakeArena(this, 90, 0.01);
+            const actionKey = this.touch.isActive ? '[РЫВОК]' : '[ПРОБЕЛ]';
+            this.warningText.setText(`ОСТОРОЖНО! Пешком критик бьёт!\nИди к нему и нажми ${actionKey} В РИТМ!`);
         }
-        // Шаг 4: Подобрать софит
-        else if (this.step === 4 && this.tutorialSpotlight) {
-            const dist = Phaser.Math.Distance.Between(
-                this.showman.x, this.showman.y,
-                this.tutorialSpotlight.x, this.tutorialSpotlight.y
-            );
-            if (dist < 38) {
-                this.particles.createConfettiExplosion(this.tutorialSpotlight.x, this.tutorialSpotlight.y);
-                this.tutorialSpotlight.destroy();
-                this.tutorialSpotlight = null;
-                this.spotlightLabel?.destroy();
-                this.spotlightLabel = null;
-                AudioSystem.perfectChime();
-                this.setStep(5);
-            }
-        }
+    }
+
+    private checkSpotlightPickup(): void {
+        if (!this.tutorialSpotlight) return;
+        const distance = Phaser.Math.Distance.Between(
+            this.showman.x, this.showman.y, this.tutorialSpotlight.x, this.tutorialSpotlight.y
+        );
+        if (distance >= 38) return;
+
+        this.particles.createConfettiExplosion(this.tutorialSpotlight.x, this.tutorialSpotlight.y);
+        this.tutorialSpotlight.destroy();
+        this.tutorialSpotlight = null;
+        this.spotlightLabel?.destroy();
+        this.spotlightLabel = null;
+        AudioSystem.perfectChime();
+        this.setStep(Step.Finished);
     }
 
     private handleMovement(seconds: number): void {
         const dashPressed = Phaser.Input.Keyboard.JustDown(this.spaceKey) || this.touch.consumeDashPressed();
+        if (dashPressed && !this.movement.isDashing && this.step >= Step.Rhythm) {
+            this.tryPracticeDash();
+        }
+        this.movement.update(seconds, GAME_CONFIG.playerSpeed);
+    }
 
-        if (dashPressed && !this.isDashing && this.step >= 2) {
-            const evaluation = this.checkBeatHit();
-            this.ringFeedbackTimer = 0.18;
-
-            if (evaluation.hit) {
-                this.isDashing = true;
-                this.dashGraceTimer = 0;
-                this.dashTimer = 0.20;
-                AudioSystem.perfectChime();
-
-                const color = evaluation.rating === 'ОТЛИЧНО' ? 0xfacc15 : 0x4ade80;
-                this.shrinkingRing.setStrokeStyle(3, color, 1);
-
-                if (this.step === 2 && !this.stepTransitioning) {
-                    this.beatHitsCount++;
-                    const label = evaluation.rating === 'ОТЛИЧНО' ? 'ОТЛИЧНО!' : 'ХОРОШО!';
-                    const actionKey = this.touch.isActive ? '[РЫВОК]' : '[ПРОБЕЛ]';
-                    this.instructionText.setText(`${label} (${this.beatHitsCount}/3)\nЖми ${actionKey}, когда полоски в зелёном центре`);
-
-                    if (this.beatHitsCount >= 3) {
-                        this.stepTransitioning = true;
-                        this.time.delayedCall(450, () => this.setStep(3));
-                    }
-                }
-            } else {
-                this.shrinkingRing.setStrokeStyle(2, 0xef4444, 1);
-            }
+    private tryPracticeDash(): void {
+        const beat = this.checkBeatHit();
+        this.ringFeedbackTimer = 0.18;
+        if (!beat.hit) {
+            this.shrinkingRing.setStrokeStyle(2, 0xef4444, 1);
+            return;
         }
 
-        const dashSeconds = this.isDashing ? Math.min(seconds, this.dashTimer) : 0;
-        if (this.isDashing) {
-            this.dashTimer -= dashSeconds;
-            this.particles.spawnDanceDust(this.showman.x, this.showman.y);
-            if (this.dashTimer <= 0) {
-                this.isDashing = false;
-                this.dashGraceTimer = GAME_CONFIG.dashGraceDuration - (seconds - dashSeconds);
-            }
-        } else if (this.dashGraceTimer > 0) {
-            this.dashGraceTimer -= seconds;
+        this.movement.startDash(GAME_CONFIG.onBeatDashDuration);
+        AudioSystem.perfectChime();
+        const color = beat.rating === 'ОТЛИЧНО' ? 0xfacc15 : 0x4ade80;
+        this.shrinkingRing.setStrokeStyle(3, color, 1);
+
+        if (this.step === Step.Rhythm && !this.stepTransitioning) {
+            this.beatHitsCount++;
+            const actionKey = this.touch.isActive ? '[РЫВОК]' : '[ПРОБЕЛ]';
+            this.instructionText.setText(`${beat.rating}! (${this.beatHitsCount}/3)\nЖми ${actionKey}, когда полоски в зелёном центре`);
+            if (this.beatHitsCount >= 3) this.scheduleNextStep(Step.HitCritic);
         }
-
-        const isLethal = this.isDashing || this.dashGraceTimer > 0;
-        if (isLethal !== this.wasLethal) {
-            this.wasLethal = isLethal;
-            this.showman.setDashing(isLethal);
-        }
-
-        let dx = 0;
-        let dy = 0;
-        if (this.wasd.left.isDown || this.cursors.left.isDown) dx -= 1;
-        if (this.wasd.right.isDown || this.cursors.right.isDown) dx += 1;
-        if (this.wasd.up.isDown || this.cursors.up.isDown) dy -= 1;
-        if (this.wasd.down.isDown || this.cursors.down.isDown) dy += 1;
-
-        // Подключаем вектор с виртуального джойстика
-        if (dx === 0 && dy === 0) {
-            dx = this.touch.moveX;
-            dy = this.touch.moveY;
-        }
-
-        const moving = dx !== 0 || dy !== 0;
-        if (moving) {
-            const length = Math.hypot(dx, dy);
-            this.lastMoveDir.x = dx / length;
-            this.lastMoveDir.y = dy / length;
-        }
-
-        // Если рывок закончился посреди кадра, остаток времени идёт на обычный шаг.
-        const walkDistance = moving ? (seconds - dashSeconds) * GAME_CONFIG.playerSpeed : 0;
-        const distance = dashSeconds * GAME_CONFIG.dashSpeed + walkDistance;
-        this.showman.x += this.lastMoveDir.x * distance;
-        this.showman.y += this.lastMoveDir.y * distance;
-
-        this.showman.x = Phaser.Math.Clamp(this.showman.x, 30, ARENA.width - 30);
-        this.showman.y = Phaser.Math.Clamp(this.showman.y, 130, ARENA.height - 95);
     }
 
     private handleRhythm(seconds: number): void {
@@ -382,26 +335,19 @@ export class TutorialScene extends Phaser.Scene {
         }
 
         this.beatBar.update(progress, windowSec / beatTime, inWindow, isBeat);
-        this.touch.update(this.step >= 2 && inWindow, this.step >= 2 && isBeat);
+        this.touch.update(this.step >= Step.Rhythm && inWindow, this.step >= Step.Rhythm && isBeat);
 
         this.rhythmRing.setPosition(this.showman.x, this.showman.y);
         this.shrinkingRing.setPosition(this.showman.x, this.showman.y);
     }
 
-    private checkBeatHit(): { hit: boolean; rating: 'ОТЛИЧНО' | 'ХОРОШО' | 'МИМО' } {
-        const beatTime = 60 / GAME_CONFIG.bpmRange.min;
-        const windowSec = GAME_CONFIG.beatWindowRange.fair;
-        let diff = this.beatTimer;
-        if (diff > beatTime / 2) diff = diff - beatTime;
-
-        const absDiff = Math.abs(diff);
-        if (absDiff <= windowSec * 0.5) return { hit: true, rating: 'ОТЛИЧНО' };
-        if (absDiff <= windowSec) return { hit: true, rating: 'ХОРОШО' };
-        return { hit: false, rating: 'МИМО' };
+    private checkBeatHit() {
+        const beatDuration = 60 / GAME_CONFIG.bpmRange.min;
+        return judgeBeat(this.beatTimer, beatDuration, GAME_CONFIG.beatWindowRange.fair);
     }
 
     private setStep(step: Step): void {
-        if (step > 1) {
+        if (step > Step.Walk) {
             track('tutorial_step_completed', { step: step - 1 });
         }
 
@@ -411,12 +357,12 @@ export class TutorialScene extends Phaser.Scene {
         this.updateCardStyles();
         this.refreshStepInstruction();
 
-        if (step === 1) {
+        if (step === Step.Walk) {
             this.beatBar.setVisible(false);
-        } else if (step === 2) {
+        } else if (step === Step.Rhythm) {
             this.beatHitsCount = 0;
             this.beatBar.setVisible(true);
-        } else if (step === 3) {
+        } else if (step === Step.HitCritic) {
             const { width, height } = ARENA;
             this.beatBar.setVisible(true);
 
@@ -427,7 +373,7 @@ export class TutorialScene extends Phaser.Scene {
                 color: '#f43f5e',
                 fontStyle: 'bold',
             }).setOrigin(0.5).setDepth(5);
-        } else if (step === 4) {
+        } else if (step === Step.CollectSpotlight) {
             const { width, height } = ARENA;
 
             this.tutorialSpotlight = artImage(this, width * 0.5, height * 0.56, 'SPOTLIGHT', 58).setDepth(2);
@@ -437,7 +383,7 @@ export class TutorialScene extends Phaser.Scene {
                 color: '#fef08a',
                 fontStyle: 'bold',
             }).setOrigin(0.5).setDepth(5);
-        } else if (step === 5) {
+        } else if (step === Step.Finished) {
             if (!this.tutorialTrackedFinish) {
                 this.tutorialTrackedFinish = true;
                 track('tutorial_finished', {
@@ -453,27 +399,27 @@ export class TutorialScene extends Phaser.Scene {
     private refreshStepInstruction(): void {
         const isTouch = this.touch.isActive;
 
-        if (this.step === 1) {
+        if (this.step === Step.Walk) {
             this.instructionText.setText(
                 isTouch
                     ? 'ШАГ 1: ДВИЖЕНИЕ\nВеди пальцем по левой половине экрана (джойстик)'
                     : 'ШАГ 1: ДВИЖЕНИЕ\nИспользуй [ WASD ] или [ СТРЕЛКИ ]'
             );
-        } else if (this.step === 2) {
+        } else if (this.step === Step.Rhythm) {
             const key = isTouch ? 'кнопку [РЫВОК] справа' : '[ПРОБЕЛ]';
             this.instructionText.setText(
                 `ШАГ 2: ПОПАДИ В РИТМ (${this.beatHitsCount}/3)\nЖми ${key}, когда полоски сойдутся в зелёном центре`
             );
-        } else if (this.step === 3) {
+        } else if (this.step === Step.HitCritic) {
             const key = isTouch ? '[РЫВОК]' : '[ПРОБЕЛ]';
             this.instructionText.setText(
                 `ШАГ 3: ТАРАН РЫВКОМ\nБеги на критика и нажми ${key} в ритм — сбей его!`
             );
-        } else if (this.step === 4) {
+        } else if (this.step === Step.CollectSpotlight) {
             this.instructionText.setText(
                 'ШАГ 4: СОФИТЫ\nПодбирай золотые софиты! 5 штук запустят Фазу 2 (Аншлаг)'
             );
-        } else if (this.step === 5) {
+        } else if (this.step === Step.Finished) {
             this.instructionText.setText('★ ПРЕВОСХОДНО! ЗАЛ ЖДЕТ! ★').setColor('#22c55e');
         }
     }

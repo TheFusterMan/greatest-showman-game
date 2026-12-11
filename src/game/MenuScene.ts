@@ -3,7 +3,7 @@ import { artImage, drawStage, loadArt } from './art';
 import { ARENA, setupArenaCamera, shakeArena } from './viewport';
 import { AudioSystem } from './audio/AudioSystem';
 import { GAME_VERSION } from './logic/rules';
-import { MetaProgress, SHOWMAN_STYLES, UPGRADE_DEFS } from './logic/MetaProgress';
+import { type MetaSave, MetaProgress, SHOWMAN_STYLES, UPGRADE_DEFS } from './logic/MetaProgress';
 import { track } from '../analytics';
 
 export class MenuScene extends Phaser.Scene {
@@ -17,14 +17,20 @@ export class MenuScene extends Phaser.Scene {
 
     create(): void {
         setupArenaCamera(this);
-        const { width, height } = ARENA;
-
         drawStage(this);
+        const progress = MetaProgress.load();
+        this.createHeader(progress);
+        this.createStyleChoices(progress);
+        this.createUpgradeShop(progress);
+        this.createStartButtons();
+        this.createFooter();
+        this.game.events.emit('menu-ready');
+    }
 
-        const meta = MetaProgress.load();
+    private createHeader(meta: MetaSave): void {
+        const { width } = ARENA;
         const best = parseInt(localStorage.getItem('showman_best_applause') || '0', 10);
 
-        // Шапка
         this.add.text(width / 2, 34, '★ SHOWMAN ★', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '42px',
@@ -45,8 +51,10 @@ export class MenuScene extends Phaser.Scene {
                 color: '#fef08a',
             }
         ).setOrigin(0.5);
+    }
 
-        // --- ЛЕВАЯ КОЛОНКА: АМПЛУА (КОСТЮМЫ) ---
+    private createStyleChoices(meta: MetaSave): void {
+        const { width } = ARENA;
         this.add.text(width * 0.27, 118, 'АМПЛУА АРТИСТА', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '16px',
@@ -54,19 +62,28 @@ export class MenuScene extends Phaser.Scene {
             color: '#fbbf24',
         }).setOrigin(0.5);
 
-        SHOWMAN_STYLES.forEach((style, idx) => {
-            const y = 166 + idx * 78;
+        SHOWMAN_STYLES.forEach((style, index) => {
+            const y = 166 + index * 78;
             const x = width * 0.27;
             const unlocked = meta.unlockedStyles.includes(style.id);
             const selected = meta.selectedStyle === style.id;
 
+            let status = `🔒 ${style.cost} ★`;
+            let borderColor = 0x52525b;
+            if (selected) {
+                status = '✓ ВЫБРАН';
+                borderColor = 0x4ade80;
+            } else if (unlocked) {
+                status = 'ВЫБРАТЬ';
+                borderColor = 0xfbbf24;
+            }
+
             const box = this.add.rectangle(x, y, 360, 64, selected ? 0x450a0a : 0x1f070e)
-                .setStrokeStyle(2, selected ? 0x4ade80 : unlocked ? 0xfbbf24 : 0x52525b)
+                .setStrokeStyle(2, borderColor)
                 .setInteractive({ useHandCursor: true });
 
             artImage(this, x - 148, y, style.id, 50);
 
-            const status = selected ? '✓ ВЫБРАН' : unlocked ? 'ВЫБРАТЬ' : `🔒 ${style.cost} ★`;
             this.add.text(x - 118, y - 12, `${style.name}  [${status}]`, {
                 fontFamily: "'Jost', sans-serif",
                 fontSize: '15px',
@@ -82,19 +99,21 @@ export class MenuScene extends Phaser.Scene {
 
             box.on('pointerdown', () => {
                 AudioSystem.warmup();
-                const res = MetaProgress.selectOrUnlockStyle(style.id);
-                if (res === 'no_money') {
+                const selection = MetaProgress.selectOrUnlockStyle(style.id);
+                if (selection === 'no_money') {
                     AudioSystem.damageSound();
                     shakeArena(this, 80, 0.005);
                 } else {
-                    track('style_selected', { style_id: style.id, action: res });
+                    track('style_selected', { style_id: style.id, action: selection });
                     AudioSystem.perfectChime();
                     this.scene.restart();
                 }
             });
         });
+    }
 
-        // --- ПРАВАЯ КОЛОНКА: ГРИМЁРКА (УЛУЧШЕНИЯ) ---
+    private createUpgradeShop(meta: MetaSave): void {
+        const { width } = ARENA;
         this.add.text(width * 0.73, 118, 'ГРИМЁРКА (УЛУЧШЕНИЯ)', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '16px',
@@ -102,29 +121,37 @@ export class MenuScene extends Phaser.Scene {
             color: '#fbbf24',
         }).setOrigin(0.5);
 
-        UPGRADE_DEFS.forEach((upg, idx) => {
-            const y = 158 + idx * 58;
+        UPGRADE_DEFS.forEach((upgrade, index) => {
+            const y = 158 + index * 58;
             const x = width * 0.73;
-            const lvl = meta.upgrades[upg.key] || 0;
-            const isMax = lvl >= upg.max;
-            const cost = MetaProgress.getUpgradeCost(lvl);
-            const canBuy = !isMax && meta.stars >= cost;
+            const level = meta.upgrades[upgrade.key] || 0;
+            const isMax = level >= upgrade.max;
+            const cost = MetaProgress.getUpgradeCost(level);
+            let borderColor = 0x3f3f46;
+            let priceColor = '#71717a';
+            if (isMax) {
+                borderColor = 0x22c55e;
+                priceColor = '#4ade80';
+            } else if (meta.stars >= cost) {
+                borderColor = 0xfacc15;
+                priceColor = '#facc15';
+            }
 
             const box = this.add.rectangle(x, y, 360, 48, 0x1f070e)
-                .setStrokeStyle(2, isMax ? 0x22c55e : canBuy ? 0xfacc15 : 0x3f3f46)
+                .setStrokeStyle(2, borderColor)
                 .setInteractive({ useHandCursor: true });
 
-            const pips = '■'.repeat(lvl) + '□'.repeat(upg.max - lvl);
+            const levelIndicator = '■'.repeat(level) + '□'.repeat(upgrade.max - level);
             const priceText = isMax ? 'МАКС' : `${cost} ★`;
 
-            this.add.text(x - 165, y - 9, `${upg.name}  [${pips}]`, {
+            this.add.text(x - 165, y - 9, `${upgrade.name}  [${levelIndicator}]`, {
                 fontFamily: "'Jost', sans-serif",
                 fontSize: '14px',
                 fontStyle: 'bold',
                 color: '#fef08a',
             }).setOrigin(0, 0.5);
 
-            this.add.text(x - 165, y + 11, upg.desc, {
+            this.add.text(x - 165, y + 11, upgrade.desc, {
                 fontFamily: "'Jost', sans-serif",
                 fontSize: '11px',
                 color: '#94a3b8',
@@ -134,18 +161,18 @@ export class MenuScene extends Phaser.Scene {
                 fontFamily: "'Jost', sans-serif",
                 fontSize: '14px',
                 fontStyle: 'bold',
-                color: isMax ? '#4ade80' : canBuy ? '#facc15' : '#71717a',
+                color: priceColor,
             }).setOrigin(1, 0.5);
 
             box.on('pointerdown', () => {
                 AudioSystem.warmup();
-                const oldLvl = MetaProgress.load().upgrades[upg.key] || 0;
-                const cost = MetaProgress.getUpgradeCost(oldLvl);
+                const previousLevel = MetaProgress.load().upgrades[upgrade.key] || 0;
+                const cost = MetaProgress.getUpgradeCost(previousLevel);
 
-                if (MetaProgress.buyUpgrade(upg.key)) {
+                if (MetaProgress.buyUpgrade(upgrade.key)) {
                     track('upgrade_bought', {
-                        upgrade_id: upg.key,
-                        new_level: oldLvl + 1,
+                        upgrade_id: upgrade.key,
+                        new_level: previousLevel + 1,
                         cost,
                     });
                     AudioSystem.bonusChime();
@@ -155,8 +182,10 @@ export class MenuScene extends Phaser.Scene {
                 }
             });
         });
+    }
 
-        // --- НИЖНИЕ КНОПКИ СТАРТА ---
+    private createStartButtons(): void {
+        const { width, height } = ARENA;
         const playBtn = this.add.rectangle(width / 2 - 110, height - 70, 260, 52, 0xd90429)
             .setStrokeStyle(3, 0xfbbf24)
             .setInteractive({ useHandCursor: true });
@@ -168,19 +197,7 @@ export class MenuScene extends Phaser.Scene {
             color: '#fef08a',
         }).setOrigin(0.5);
 
-        const startShow = async () => {
-            AudioSystem.warmup();
-            if (!this.sys.game.device.os.desktop && !document.fullscreenElement) {
-                try {
-                    await document.documentElement.requestFullscreen?.();
-                    await (screen.orientation as any)?.lock?.('landscape');
-                } catch {}
-            }
-            const seenTutorial = localStorage.getItem('showman_tutorial_done') === '1';
-            this.scene.start(seenTutorial ? 'GameScene' : 'TutorialScene', { source: 'menu' });
-        };
-
-        playBtn.on('pointerdown', startShow);
+        playBtn.on('pointerdown', () => this.startShow());
 
         const tutBtn = this.add.rectangle(width / 2 + 150, height - 70, 210, 52, 0x1f070e)
             .setStrokeStyle(2, 0x94a3b8)
@@ -198,8 +215,23 @@ export class MenuScene extends Phaser.Scene {
             this.scene.start('TutorialScene');
         });
 
-        this.input.keyboard!.once('keydown-SPACE', startShow);
+        this.input.keyboard!.once('keydown-SPACE', () => this.startShow());
+    }
 
+    private async startShow(): Promise<void> {
+        AudioSystem.warmup();
+        if (!this.sys.game.device.os.desktop && !document.fullscreenElement) {
+            try {
+                await document.documentElement.requestFullscreen?.();
+                await (screen.orientation as any)?.lock?.('landscape');
+            } catch {}
+        }
+        const seenTutorial = localStorage.getItem('showman_tutorial_done') === '1';
+        this.scene.start(seenTutorial ? 'GameScene' : 'TutorialScene', { source: 'menu' });
+    }
+
+    private createFooter(): void {
+        const { width, height } = ARENA;
         this.add.text(width - 16, height - 14, `v${GAME_VERSION}`, {
             fontFamily: 'monospace',
             fontSize: '12px',
@@ -234,6 +266,5 @@ export class MenuScene extends Phaser.Scene {
                 this.scene.restart();
             }
         });
-        this.game.events.emit('menu-ready');
     }
 }

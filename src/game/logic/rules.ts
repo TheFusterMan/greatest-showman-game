@@ -1,6 +1,10 @@
 export const GAME_CONFIG = {
     playerSpeed: 270,
     dashSpeed: 820,
+    onBeatDashDuration: 0.20,
+    casualMissDashDuration: 0.16,
+    onBeatPoints: 100,
+    beatBonusesPerSpotlight: 6,
     bpmRange: { min: 80, max: 92 },
     beatWindowRange: { fair: 0.130, strict: 0.095 },
     phase2TargetSpotlights: 5,
@@ -21,4 +25,15 @@ export const GAME_CONFIG = {
     slowMoSpeedMultiplier: 0.35, // Насколько медленнее ползут враги
 } as const;
 
-export const GAME_VERSION = '0.7.2-alpha';
+export const GAME_VERSION = '0.8.0-alpha';
+
+export type BeatRating = 'ОТЛИЧНО' | 'ХОРОШО' | 'РАНО' | 'ПОЗДНО';
+
+// В первой половине такта сравниваем нажатие с прошедшим ударом, во второй — с ближайшим будущим.
+export function judgeBeat(elapsed: number, beatDuration: number, hitWindow: number): { hit: boolean; rating: BeatRating } {
+    const offset = elapsed > beatDuration / 2 ? elapsed - beatDuration : elapsed;
+    const distance = Math.abs(offset);
+    if (distance <= hitWindow / 2) return { hit: true, rating: 'ОТЛИЧНО' };
+    if (distance <= hitWindow) return { hit: true, rating: 'ХОРОШО' };
+    return { hit: false, rating: offset < 0 ? 'РАНО' : 'ПОЗДНО' };
+}
