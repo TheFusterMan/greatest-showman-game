@@ -252,7 +252,7 @@ export class UIManager {
         const bisBtn = this.scene.add.rectangle(135, 60, 235, 52, 0xd90429)
             .setStrokeStyle(2, 0xfbbf24)
             .setInteractive({ useHandCursor: true });
-        const bisTxt = this.addCenteredText(135, 60, '🔥 БЕСКОНЕЧНЫЙ БИС\n(×1.35 СЛАВЫ ЗА РЕКОРД)', '14px', '#fef08a');
+        const bisTxt = this.addCenteredText(135, 60, '🔥 БЕСКОНЕЧНЫЙ БИС\n(×1.5 СЛАВЫ ЗА РЕКОРД)', '14px', '#fef08a');
 
         winBtn.on('pointerdown', () => this.scene.events.emit('victory-finish'));
         bisBtn.on('pointerdown', () => {

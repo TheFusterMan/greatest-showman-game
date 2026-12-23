@@ -51,6 +51,17 @@ export class MenuScene extends Phaser.Scene {
                 color: '#fef08a',
             }
         ).setOrigin(0.5);
+
+        this.add.text(
+            width / 2,
+            97,
+            'Лови софиты • Тарань критиков в ритм • 20 софитов — победа',
+            {
+                fontFamily: "'Jost', sans-serif",
+                fontSize: '13px',
+                color: '#cbd5e1',
+            }
+        ).setOrigin(0.5);
     }
 
     private createStyleChoices(meta: MetaSave): void {
@@ -226,8 +237,7 @@ export class MenuScene extends Phaser.Scene {
                 await (screen.orientation as any)?.lock?.('landscape');
             } catch {}
         }
-        const seenTutorial = localStorage.getItem('showman_tutorial_done') === '1';
-        this.scene.start(seenTutorial ? 'GameScene' : 'TutorialScene', { source: 'menu' });
+        this.scene.start('GameScene', { source: 'menu' });
     }
 
     private createFooter(): void {
