@@ -16,6 +16,7 @@ interface BonusItem {
 
 export class BonusManager {
     private pool: BonusItem[] = [];
+    private firstDropPending = true;
 
     constructor(private scene: Phaser.Scene) {
         const types: BonusType[] = ['SLOW_MO', 'HEAL', 'SHOCKWAVE', 'SLOW_MO', 'HEAL', 'SHOCKWAVE'];
@@ -61,7 +62,7 @@ export class BonusManager {
         maxLives: number,
         dropBonus = 0
     ): void {
-        if (Math.random() > GAME_CONFIG.bonusDropChance + dropBonus) return;
+        if (!this.firstDropPending && Math.random() > GAME_CONFIG.bonusDropChance + dropBonus) return;
 
         let type: BonusType = 'SLOW_MO';
         const rand = Math.random();
@@ -77,6 +78,7 @@ export class BonusManager {
         const item = this.pool.find(b => !b.active && b.type === type);
         if (!item) return;
 
+        this.firstDropPending = false;
         item.active = true;
         item.life = GAME_CONFIG.bonusLifespan;
         item.baseY = y;

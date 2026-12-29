@@ -1,3 +1,4 @@
+import { isWeb } from './platform/platform';
 import { GAME_VERSION } from './game/logic/rules';
 
 type Params = Record<string, string | number | boolean>;
@@ -12,7 +13,7 @@ export function safeUUID(): string {
     return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-const SESSION_ID = safeUUID();
+const SESSION_ID = isWeb ? safeUUID() : '';
 const DEVICE_TYPE: 'mobile' | 'desktop' =
     typeof window !== 'undefined' &&
     (window.matchMedia?.('(pointer: coarse)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent))
@@ -27,6 +28,8 @@ export function nextRunNumber(): number {
 }
 
 export function track(event: string, params: Params = {}): void {
+    if (!isWeb) return;
+
     const data: Params = {
         ...params,
         game_version: GAME_VERSION,

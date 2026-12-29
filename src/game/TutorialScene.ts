@@ -1,3 +1,6 @@
+import { hudRightInset, isViewHidden, onPauseRequest } from '../platform/platform';
+import { createMuteButton } from './ui/MuteButton';
+import { storage } from '../utils/storage';
 import Phaser from 'phaser';
 import { PlayerMovement } from './PlayerMovement';
 import { artImage, drawStage, Performer } from './art';
@@ -70,6 +73,11 @@ export class TutorialScene extends Phaser.Scene {
         this.createInstructions();
         this.setupControls();
         this.setStep(Step.Walk);
+        createMuteButton(this);
+        const unsubscribe = onPauseRequest(() => {
+            if (!this.isPaused) this.togglePause();
+        });
+        this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
 
         this.tutorialStartTime = this.time.now;
         this.tutorialTrackedFinish = false;
@@ -143,8 +151,7 @@ export class TutorialScene extends Phaser.Scene {
             .setInteractive({ useHandCursor: true });
 
         skipText.on('pointerdown', () => {
-            AudioSystem.resume();
-            this.startGame(true);
+            if (!this.isPaused && !isViewHidden()) this.startGame(true);
         });
     }
 
@@ -177,7 +184,8 @@ export class TutorialScene extends Phaser.Scene {
         const seconds = Math.min(delta / 1000, 0.05);
 
         if (Phaser.Input.Keyboard.JustDown(this.escKey)) {
-            this.startGame(true);
+            if (this.isPaused) this.togglePause();
+            else this.startGame(true);
             return;
         }
 
@@ -425,7 +433,10 @@ export class TutorialScene extends Phaser.Scene {
     }
 
     private togglePause(): void {
+        if (this.isPaused && isViewHidden()) return;
         this.isPaused = !this.isPaused;
+        this.time.paused = this.isPaused;
+        if (!this.isPaused) AudioSystem.resume();
         this.pauseOverlay.setVisible(this.isPaused);
         this.touch.setGameplayVisible(!this.isPaused);
     }
@@ -458,11 +469,11 @@ export class TutorialScene extends Phaser.Scene {
 
     private createHeaderCards(width: number): void {
         const titles = ['1. ХОДЬБА', '2. РИТМ', '3. ТАРАН', '4. СОФИТ'];
-        // Слегка сдвигаем и сжимаем при узком экране, чтобы не налезать на правые кнопки [⏸] и [📱]
-        const maxArea = Math.min(640, width - 170);
+        // Слева звук, справа пауза и системные кнопки клиента.
+        const maxArea = Math.min(640, width - 250 - hudRightInset);
         const gap = maxArea / 4;
         const cardWidth = Math.max(76, gap - 10);
-        const startX = (width - 70) / 2 - gap * 1.5;
+        const startX = (width - hudRightInset) / 2 - gap * 1.5;
 
         for (let i = 0; i < 4; i++) {
             const container = this.add.container(startX + i * gap, 42);
@@ -509,7 +520,7 @@ export class TutorialScene extends Phaser.Scene {
                 duration_sec: Math.round((this.time.now - this.tutorialStartTime) / 1000),
             });
         }
-        localStorage.setItem('showman_tutorial_done', '1');
+        storage.setItem('showman_tutorial_done', '1');
         this.scene.start('GameScene', { source: 'tutorial' });
     }
 }

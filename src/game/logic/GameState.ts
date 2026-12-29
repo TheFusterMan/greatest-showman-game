@@ -1,3 +1,4 @@
+import { storage } from '../../utils/storage';
 import { GAME_CONFIG, judgeBeat } from './rules';
 import { MetaProgress } from './MetaProgress';
 import { safeUUID } from '../../analytics';
@@ -17,7 +18,7 @@ export class GameState {
     public dashesTotal = 0;
     public dashesOnBeat = 0;
     public usedCasualInRun = false;
-    public gameOverTracked = false;
+    public runSettled = false;
 
     public phase: GamePhase = 'PLAYING';
     public applause = 0;
@@ -42,6 +43,10 @@ export class GameState {
     public isEndlessBish = false;
     public victoryReached = false;
 
+    public get rewardPreview(): number {
+        return MetaProgress.calculateReward(this.applause, this.victoryReached, this.isEndlessBish);
+    }
+
     public get isSlowMo(): boolean {
         return this.slowMoTimer > 0;
     }
@@ -52,7 +57,7 @@ export class GameState {
     }
 
     constructor() {
-        this.bestApplause = parseInt(localStorage.getItem('showman_best_applause') || '0', 10);
+        this.bestApplause = parseInt(storage.getItem('showman_best_applause') ?? '0', 10) || 0;
     }
 
     public recordDashAttempt(onBeat: boolean): void {
@@ -188,7 +193,7 @@ export class GameState {
     private updateBestScore(): void {
         if (this.applause > this.bestApplause) {
             this.bestApplause = this.applause;
-            localStorage.setItem('showman_best_applause', this.bestApplause.toString());
+            storage.setItem('showman_best_applause', this.bestApplause.toString());
         }
     }
 }

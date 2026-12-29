@@ -1,3 +1,4 @@
+import { isWeb, isViewHidden, onPauseRequest } from '../platform/platform';
 import Phaser from 'phaser';
 import { PlayerMovement } from './PlayerMovement';
 import { artImage, drawStage, Performer } from './art';
@@ -20,7 +21,7 @@ export class GameScene extends Phaser.Scene {
   private particles!: ParticleManager;
   private ui!: UIManager;
   private bonusManager!: BonusManager;
-  private debugPanel!: DebugPanel;
+  private debugPanel?: DebugPanel;
   private touch!: TouchControls;
 
   private showman!: Performer;
@@ -62,7 +63,10 @@ export class GameScene extends Phaser.Scene {
     this.createStage();
     this.setupPlayerControls();
     this.listenForMenuChoices();
-    this.setupAutoPauseOnHide();
+    const unsubscribe = onPauseRequest(() => {
+      if (this.state.phase === 'PLAYING') this.togglePauseState();
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
   }
 
   private trackRunStart(): void {
@@ -82,7 +86,7 @@ export class GameScene extends Phaser.Scene {
     this.critics = new CriticManager(this);
     this.bonusManager = new BonusManager(this);
     this.ui = new UIManager(this);
-    this.debugPanel = new DebugPanel(this);
+    if (isWeb) this.debugPanel = new DebugPanel(this);
 
     this.touch = new TouchControls(this, {
       onPauseToggle: () => this.togglePauseState(),
@@ -93,7 +97,7 @@ export class GameScene extends Phaser.Scene {
 
     // Применяем мета-модификаторы (жизни и стартовый хайп) к HUD
     this.ui.updateLives(this.state.lives, this.state.maxLives);
-    this.ui.updateScore(0, this.state.hype);
+    this.ui.updateScore(this.state);
     this.ui.updatePhase(this.state.currentStage, this.state.spotlightsCaught);
   }
 
@@ -157,19 +161,22 @@ export class GameScene extends Phaser.Scene {
       if (this.state.phase === 'PAUSED') this.togglePauseState();
     });
 
+    this.events.on('endless-finish', () => this.finishEndless());
+
     this.events.on('victory-finish', () => {
+      if (this.state.phase !== 'VICTORY_CHOICE') return;
       track('victory_reached', {
         run_id: this.state.runId,
         choice: 'finish',
         applause: this.state.applause,
         duration_sec: Math.round(this.state.gameTime),
       });
-      this.sendGameOverAnalytics('victory_exit');
-      MetaProgress.rewardRun(this.state.applause, true, false);
+      this.settleRun('victory_exit');
       this.scene.start('MenuScene');
     });
 
     this.events.on('victory-continue', () => {
+      if (this.state.phase !== 'VICTORY_CHOICE') return;
       track('victory_reached', {
         run_id: this.state.runId,
         choice: 'endless_bish',
@@ -179,11 +186,13 @@ export class GameScene extends Phaser.Scene {
       this.state.isEndlessBish = true;
       this.state.phase = 'PLAYING';
       this.touch.setGameplayVisible(true);
+      this.ui.updateScore(this.state);
       this.ui.showPhaseAlert(4);
     });
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off('resume-requested');
+      this.events.off('endless-finish');
       this.events.off('victory-finish');
       this.events.off('victory-continue');
     });
@@ -204,7 +213,7 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     const seconds = Math.min(delta / 1000, 0.05);
 
-    this.debugPanel.update(seconds, this.readDebugMetrics);
+    this.debugPanel?.update(seconds, this.readDebugMetrics);
 
     if (this.touch.isActive !== this.lastTouchMode) {
       this.lastTouchMode = this.touch.isActive;
@@ -218,13 +227,15 @@ export class GameScene extends Phaser.Scene {
       this.togglePauseState();
     }
 
+    const menuPressed = Phaser.Input.Keyboard.JustDown(this.menuKey);
     if (this.state.phase === 'PAUSED' || this.state.phase === 'VICTORY_CHOICE') {
+      if (menuPressed) this.finishEndless();
       this.touch.update(false, false);
       return;
     }
 
     if (this.state.phase === 'GAME_OVER') {
-      this.updateGameOverScreen(seconds);
+      this.updateGameOverScreen(seconds, menuPressed);
       return;
     }
 
@@ -237,20 +248,21 @@ export class GameScene extends Phaser.Scene {
     this.handleRhythm(seconds);
     this.handleMovement(seconds);
     this.updateCritics(seconds);
+    if (this.state.runSettled) return;
     this.bonusManager.update(seconds);
     this.checkBonusCollision();
     this.particles.update(seconds);
     this.checkSpotlightCollision();
   }
 
-  private updateGameOverScreen(seconds: number): void {
+  private updateGameOverScreen(seconds: number, menuPressed: boolean): void {
     this.particles.update(seconds);
     this.touch.setGameplayVisible(false);
     if (!this.canRestart) return;
 
     if (Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
       this.scene.restart({ source: 'retry_space' });
-    } else if (Phaser.Input.Keyboard.JustDown(this.menuKey)) {
+    } else if (menuPressed) {
       this.scene.start('MenuScene');
     }
   }
@@ -282,12 +294,21 @@ export class GameScene extends Phaser.Scene {
 
   private togglePauseState(): void {
     if (this.state.phase === 'GAME_OVER' || this.state.phase === 'VICTORY_CHOICE') return;
+    if (this.state.phase === 'PAUSED' && isViewHidden()) return;
     const isPaused = this.state.togglePause();
-    this.ui.setPauseVisible(isPaused);
+    if (!isPaused) AudioSystem.resume();
+    this.ui.setPauseVisible(isPaused, this.state.isEndlessBish, this.state.rewardPreview);
     this.touch.setGameplayVisible(!isPaused);
   }
 
+  private finishEndless(): void {
+    if (this.state.phase !== 'PAUSED' || !this.state.isEndlessBish) return;
+    this.settleRun('endless_exit');
+    this.scene.start('MenuScene');
+  }
+
   private toggleCasualState(): void {
+    if (this.state.phase !== 'PLAYING') return;
     const isCasual = this.state.toggleCasualMode();
     if (isCasual) this.state.usedCasualInRun = true;
     track('casual_mode_toggled', {
@@ -388,7 +409,7 @@ export class GameScene extends Phaser.Scene {
 
     if (earned) {
       this.ui.showFloatingScore(this.showman.x, this.showman.y, bonus);
-      this.ui.updateScore(this.state.applause, this.state.hype);
+      this.ui.updateScore(this.state);
     } else {
       this.ui.showRhythmFeedback('★ К СОФИТУ! ★', '#fbbf24');
     }
@@ -405,7 +426,7 @@ export class GameScene extends Phaser.Scene {
       const damage = this.state.takeDamage();
       AudioSystem.damageSound();
       this.ui.updateLives(damage.remainingLives, this.state.maxLives);
-      this.ui.updateScore(this.state.applause, this.state.hype);
+      this.ui.updateScore(this.state);
 
       if (!damage.survives) {
         this.finishDefeat();
@@ -420,7 +441,7 @@ export class GameScene extends Phaser.Scene {
       this.particles.createConfettiExplosion(collision.armorBrokenAt.x, collision.armorBrokenAt.y);
       AudioSystem.perfectChime();
       this.state.registerArmorBroken();
-      this.ui.updateScore(this.state.applause, this.state.hype);
+      this.ui.updateScore(this.state);
       this.ui.showFloatingText(collision.armorBrokenAt.x, collision.armorBrokenAt.y, 'БРОНЯ СБИТА!', '#c084fc');
       shakeArena(this, 90, 0.01);
     }
@@ -428,7 +449,7 @@ export class GameScene extends Phaser.Scene {
     if (collision.defeatedAt) {
       this.particles.createConfettiExplosion(collision.defeatedAt.x, collision.defeatedAt.y);
       this.state.registerCriticDefeated();
-      this.ui.updateScore(this.state.applause, this.state.hype);
+      this.ui.updateScore(this.state);
       shakeArena(this, 120, 0.015);
 
       this.bonusManager.trySpawnFromCritic(
@@ -442,19 +463,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   private finishDefeat(): void {
-    this.sendGameOverAnalytics(this.state.isEndlessBish ? 'defeat_in_endless' : 'defeat');
+    const earned = this.settleRun(this.state.isEndlessBish ? 'defeat_in_endless' : 'defeat');
     this.particles.createConfettiExplosion(this.showman.x, this.showman.y);
     this.showman.setVisible(false);
     this.rhythmRing.setVisible(false);
     this.shrinkingRing.setVisible(false);
     this.cameras.main.flash(350, 255, 255, 255, false);
     shakeArena(this, 300, 0.03);
-
-    const earned = MetaProgress.rewardRun(
-        this.state.applause,
-        this.state.victoryReached,
-        this.state.isEndlessBish
-    );
 
     this.time.delayedCall(1000, () => {
       this.canRestart = true;
@@ -495,7 +510,7 @@ export class GameScene extends Phaser.Scene {
         this.particles.createConfettiExplosion(pos.x, pos.y);
         this.state.registerCriticDefeated();
       });
-      this.ui.updateScore(this.state.applause, this.state.hype);
+      this.ui.updateScore(this.state);
       shakeArena(this, 200, 0.025);
       this.ui.showRhythmFeedback('⚡ ОВАЦИЯ! ЗАЛ В ВОСТОРГЕ', '#facc15');
     }
@@ -510,7 +525,7 @@ export class GameScene extends Phaser.Scene {
 
     const result = this.state.registerSpotlightCaught();
     this.ui.updatePhase(this.state.currentStage, this.state.spotlightsCaught);
-    this.ui.updateScore(this.state.applause, this.state.hype);
+    this.ui.updateScore(this.state);
 
     if (this.state.currentStage === 1) {
       const left = GAME_CONFIG.phase2TargetSpotlights - this.state.spotlightsCaught;
@@ -559,37 +574,11 @@ export class GameScene extends Phaser.Scene {
       this.state.phase = 'VICTORY_CHOICE';
       this.touch.setGameplayVisible(false);
       this.particles.createConfettiExplosion(this.showman.x, this.showman.y);
-      this.ui.showVictoryChoice(this.state.applause);
+      this.ui.updateScore(this.state);
+      this.ui.showVictoryChoice(this.state.applause, this.state.rewardPreview);
     } else {
       this.ui.showPhaseAlert(this.state.currentStage);
     }
-  }
-
-  private setupAutoPauseOnHide(): void {
-    const pauseGame = () => {
-      AudioSystem.suspend();
-      if (this.state.phase === 'PLAYING') {
-        this.togglePauseState();
-      }
-    };
-
-    const onVisibilityChange = () => {
-      if (document.hidden) pauseGame();
-      else AudioSystem.resume();
-    };
-
-    const onWindowBlur = () => pauseGame();
-    const onWindowFocus = () => AudioSystem.resume();
-
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('blur', onWindowBlur);
-    window.addEventListener('focus', onWindowFocus);
-
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('blur', onWindowBlur);
-      window.removeEventListener('focus', onWindowFocus);
-    });
   }
 
   private getRomanAct(act: number): string {
@@ -597,9 +586,11 @@ export class GameScene extends Phaser.Scene {
     return romans[act - 1] || act.toString();
   }
 
-  private sendGameOverAnalytics(outcome: 'defeat' | 'defeat_in_endless' | 'victory_exit'): void {
-    if (this.state.gameOverTracked) return;
-    this.state.gameOverTracked = true;
+  private settleRun(outcome: 'defeat' | 'defeat_in_endless' | 'victory_exit' | 'endless_exit'): number {
+    // Клик и клавиша могут сработать до смены сцены. Начисляем награду один раз.
+    if (this.state.runSettled) return 0;
+    this.state.runSettled = true;
+    this.state.triggerGameOver();
 
     track('game_over', {
       run_id: this.state.runId,
@@ -613,5 +604,6 @@ export class GameScene extends Phaser.Scene {
       dashes_on_beat: this.state.dashesOnBeat,
       used_casual: this.state.usedCasualInRun,
     });
+    return MetaProgress.rewardRun(this.state.applause, this.state.victoryReached, this.state.isEndlessBish);
   }
 }

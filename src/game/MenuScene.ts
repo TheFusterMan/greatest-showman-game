@@ -1,3 +1,6 @@
+import { isWeb } from '../platform/platform';
+import { createMuteButton } from './ui/MuteButton';
+import { storage } from '../utils/storage';
 import Phaser from 'phaser';
 import { artImage, drawStage, loadArt } from './art';
 import { ARENA, setupArenaCamera, shakeArena } from './viewport';
@@ -24,12 +27,13 @@ export class MenuScene extends Phaser.Scene {
         this.createUpgradeShop(progress);
         this.createStartButtons();
         this.createFooter();
+        createMuteButton(this);
         this.game.events.emit('menu-ready');
     }
 
     private createHeader(meta: MetaSave): void {
         const { width } = ARENA;
-        const best = parseInt(localStorage.getItem('showman_best_applause') || '0', 10);
+        const best = parseInt(storage.getItem('showman_best_applause') ?? '0', 10) || 0;
 
         this.add.text(width / 2, 34, '★ SHOWMAN ★', {
             fontFamily: "'Jost', sans-serif",
@@ -231,7 +235,7 @@ export class MenuScene extends Phaser.Scene {
 
     private async startShow(): Promise<void> {
         AudioSystem.warmup();
-        if (!this.sys.game.device.os.desktop && !document.fullscreenElement) {
+        if (isWeb && !this.sys.game.device.os.desktop && !document.fullscreenElement) {
             try {
                 await document.documentElement.requestFullscreen?.();
                 await (screen.orientation as any)?.lock?.('landscape');
@@ -242,11 +246,13 @@ export class MenuScene extends Phaser.Scene {
 
     private createFooter(): void {
         const { width, height } = ARENA;
-        this.add.text(width - 16, height - 14, `v${GAME_VERSION}`, {
-            fontFamily: 'monospace',
-            fontSize: '12px',
-            color: '#64748b',
-        }).setOrigin(1, 1);
+        if (isWeb) {
+            this.add.text(width - 16, height - 14, `v${GAME_VERSION}`, {
+                fontFamily: 'monospace',
+                fontSize: '12px',
+                color: '#64748b',
+            }).setOrigin(1, 1);
+        }
 
         let resetConfirm = false;
         const resetBtn = this.add.text(16, height - 14, '🗑 СБРОС ПРОГРЕССА', {

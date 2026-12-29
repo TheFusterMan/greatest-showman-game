@@ -7,7 +7,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Showman</title>
 
-    <!-- Yandex.Metrika counter -->
+    <!-- web-only -->
     <script type="text/javascript">
       (function(m,e,t,r,i,k,a){
           m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
@@ -23,11 +23,10 @@
           webvisor: true
       });
     </script>
-    <!-- /Yandex.Metrika counter -->
+    <!-- /web-only -->
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Jost:wght@500;700;800;900&display=swap" rel="stylesheet" />
+    <link rel="preload" href="/fonts/jost-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
 
     <style>
       * {
@@ -128,7 +127,9 @@
   </head>
 
   <body>
+    <!-- web-only -->
     <noscript><div><img src="https://mc.yandex.ru/watch/114793212" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
+    <!-- /web-only -->
     <main id="app">
       <div id="game"></div>
     </main>
@@ -141,7 +142,7 @@
     <div id="rotate-overlay">
       <div class="rotate-icon">📱</div>
       <div style="font-size: 22px; font-weight: 800;">ПОВЕРНИТЕ ТЕЛЕФОН ГОРИЗОНТАЛЬНО</div>
-      <div style="font-size: 14px; color: #94a3b8; max-width: 280px;">
+      <div id="rotate-hint" style="font-size: 14px; color: #cbd5e1; max-width: 280px;">
         В горизонтальном режиме удобно управлять джойстиком и бить в ритм двумя пальцами
       </div>
       <button id="force-landscape-btn">⛶ РАЗВЕРНУТЬ В АЛЬБОМНЫЙ РЕЖИМ</button>

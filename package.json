@@ -9,11 +9,15 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
+    "build:web": "npm run build -- --mode web",
+    "build:vk": "npm run build -- --mode vk",
+    "build:sber": "npm run build -- --mode sber",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
-    "deploy": "npm run build && npx gh-pages -d dist"
+    "deploy": "npm run build:web && npx gh-pages -d dist"
   },
   "dependencies": {
+    "@vkontakte/vk-bridge": "3.1.0",
     "phaser": "4.2.1"
   },
   "devDependencies": {

@@ -10,6 +10,7 @@ export function createGame(parent: string): Phaser.Game {
     type: Phaser.AUTO,
     parent: host,
     input: { activePointers: 2 },
+    audio: { noAudio: true }, // Звук воспроизводит AudioSystem в одном AudioContext.
     callbacks: { postBoot: game => watchRenderSize(game, host) },
     backgroundColor: '#180509',
     scene: [MenuScene, TutorialScene, GameScene],

@@ -1,15 +1,18 @@
 import './style.css';
-import { createGame } from './game/config';
+import { initPlatform } from './platform/platform';
 
-async function bootstrap() {
-    // Ждём загрузку шрифта Jost (но не дольше 1 секунды, если вдруг плохой интернет)
+async function bootstrap(): Promise<void> {
+    initPlatform();
+    const gameModule = import('./game/config');
+    // Загружаем обе части Jost до первой отрисовки надписей в canvas.
     try {
         await Promise.race([
-            document.fonts.ready,
-            new Promise((resolve) => setTimeout(resolve, 1000)),
+            document.fonts.load('bold 18px Jost', 'ШОУ SHOW'),
+            new Promise(resolve => setTimeout(resolve, 1000)),
         ]);
-    } catch {}
+    } catch { /* При ошибке шрифта доступен системный sans-serif. */ }
 
+    const { createGame } = await gameModule;
     const game = createGame('game');
     game.events.once('menu-ready', () => {
         const loader = document.getElementById('loader');
@@ -20,35 +23,24 @@ async function bootstrap() {
     });
 }
 
-bootstrap();
+void bootstrap();
 
 async function enterLandscapeFullscreen(): Promise<void> {
     try {
-        const el = document.documentElement;
-        if (!document.fullscreenElement && el.requestFullscreen) {
-            await el.requestFullscreen();
+        if (!document.fullscreenElement && document.fullscreenEnabled) {
+            await document.documentElement.requestFullscreen();
         }
-    } catch {
-        // Игнорируем на браузерах без поддержки Fullscreen API (например, iOS Safari)
-    }
+    } catch { /* В iframe полноэкранный режим может быть запрещён. */ }
 
     try {
-        await (screen.orientation as any)?.lock?.('landscape');
-    } catch {
-        // Игнорируем, если браузер не позволяет заблокировать ориентацию
+        const orientation = screen.orientation as ScreenOrientation & { lock?: (mode: 'landscape') => Promise<void> };
+        await orientation?.lock?.('landscape');
+    } catch { /* Пользователь может повернуть устройство вручную. */ }
+
+    const hint = document.getElementById('rotate-hint');
+    if (hint && window.innerHeight >= window.innerWidth) {
+        hint.textContent = 'Если экран не повернулся, включите автоповорот и поверните телефон вручную.';
     }
 }
 
-document.getElementById('force-landscape-btn')?.addEventListener('click', () => {
-    enterLandscapeFullscreen();
-});
-
-window.addEventListener('resize', () => {
-    const isPortraitMobile =
-        window.innerHeight > window.innerWidth &&
-        window.matchMedia?.('(pointer: coarse)').matches;
-
-    if (isPortraitMobile) {
-        window.dispatchEvent(new Event('blur'));
-    }
-});
+document.getElementById('force-landscape-btn')?.addEventListener('click', enterLandscapeFullscreen);

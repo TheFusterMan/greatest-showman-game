@@ -1,3 +1,4 @@
+import { hudRightInset } from '../../platform/platform';
 import Phaser from 'phaser';
 import { ARENA } from '../viewport';
 import { AudioSystem } from '../audio/AudioSystem';
@@ -75,11 +76,13 @@ export class TouchControls {
 
         this.gameplayContainer.add([this.dashOuter, this.dashInner, this.dashText]);
 
+        // Обе строки управления остаются слева от системных кнопок клиента.
+        const right = width - hudRightInset;
         // --- Верхние правые кнопки ---
-        const pauseBg = scene.add.rectangle(width - 36, 36, 44, 38, 0x1f070e, 0.85)
+        const pauseBg = scene.add.rectangle(right - 36, 36, 44, 38, 0x1f070e, 0.85)
             .setStrokeStyle(2, 0xfbbf24, 0.7)
             .setInteractive({ useHandCursor: true });
-        const pauseLabel = scene.add.text(width - 36, 36, '⏸', {
+        const pauseLabel = scene.add.text(right - 36, 36, '⏸', {
             fontSize: '18px',
             color: '#fef08a',
         }).setOrigin(0.5);
@@ -92,10 +95,10 @@ export class TouchControls {
         this.hudButtonsContainer.add([pauseBg, pauseLabel]);
 
         if (this.callbacks.onModeToggle) {
-            this.modeBtnBg = scene.add.rectangle(width - 110, 36, 90, 38, 0x1f070e, 0.85)
+            this.modeBtnBg = scene.add.rectangle(right - 110, 36, 90, 38, 0x1f070e, 0.85)
                 .setStrokeStyle(1, 0x94a3b8, 0.8)
                 .setInteractive({ useHandCursor: true });
-            this.modeBtnText = scene.add.text(width - 110, 36, 'ШОУ', {
+            this.modeBtnText = scene.add.text(right - 110, 36, 'ШОУ', {
                 fontFamily: "'Jost', sans-serif",
                 fontSize: '12px',
                 fontStyle: 'bold',
@@ -110,7 +113,7 @@ export class TouchControls {
             this.hudButtonsContainer.add([this.modeBtnBg, this.modeBtnText]);
         }
 
-        this.toggleBadge = scene.add.text(width - 14, 72, '📱 [T]', {
+        this.toggleBadge = scene.add.text(right - 14, 72, '📱 [T]', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '12px',
             fontStyle: 'bold',
@@ -127,7 +130,7 @@ export class TouchControls {
             this.toggleManual();
         });
 
-        const fsBadge = scene.add.text(width - 82, 72, '⛶', {
+        const fsBadge = scene.add.text(right - 82, 72, '⛶', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '14px',
             fontStyle: 'bold',
@@ -139,6 +142,7 @@ export class TouchControls {
             .setDepth(36)
             .setInteractive({ useHandCursor: true });
 
+        fsBadge.setVisible(document.fullscreenEnabled === true);
         fsBadge.on('pointerdown', async () => {
             AudioSystem.warmup();
             if (document.fullscreenElement) {
@@ -172,7 +176,7 @@ export class TouchControls {
     public setVisible(show: boolean): void {
         this.visible = show;
         this.gameplayContainer.setVisible(show && this.gameplayVisible);
-        this.hudButtonsContainer.setVisible(show);
+        this.hudButtonsContainer.setVisible(show && this.gameplayVisible);
         this.toggleBadge?.setColor(show ? '#4ade80' : '#94a3b8');
         if (!show) {
             this.resetJoystick();
@@ -182,7 +186,9 @@ export class TouchControls {
     public setGameplayVisible(show: boolean): void {
         this.gameplayVisible = show;
         this.gameplayContainer.setVisible(this.visible && show);
+        this.hudButtonsContainer.setVisible(this.visible && show);
         if (!show) {
+            this.dashQueued = false;
             this.resetJoystick();
         }
     }
@@ -272,7 +278,7 @@ export class TouchControls {
 
         const onDomTouchStart = (e: TouchEvent) => {
             AudioSystem.warmup();
-            if (e.target === canvas) return;
+            if (e.target === canvas || (e.target instanceof Element && e.target.closest('#rotate-overlay'))) return;
             if (!this.visible || !this.gameplayVisible) return;
 
             for (let i = 0; i < e.changedTouches.length; i++) {

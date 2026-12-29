@@ -1,3 +1,19 @@
+@font-face {
+  font-family: 'Jost';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/jost-cyrillic-wght-normal.woff2') format('woff2');
+  unicode-range: U+0400-045F;
+}
+
+@font-face {
+  font-family: 'Jost';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/jost-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+
 :root {
   font-family: 'Jost', sans-serif;
   color: #f8fafc;
@@ -35,46 +51,14 @@ canvas {
   user-select: none;
 }
 
-/* Экран просьбы повернуть телефон (показывается ТОЛЬКО на мобилках в вертикальном положении) */
-#rotate-overlay {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
-  background: #180509;
-  color: #fef08a;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 24px;
-  gap: 18px;
+/* Phaser измеряет родителя canvas внутри безопасной области. */
+#app {
+  padding-top: max(env(safe-area-inset-top, 0px), var(--vk-top, 0px));
+  padding-right: max(env(safe-area-inset-right, 0px), var(--vk-right, 0px));
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--vk-bottom, 0px));
+  padding-left: max(env(safe-area-inset-left, 0px), var(--vk-left, 0px));
 }
 
-@media (orientation: portrait) and (pointer: coarse) {
-  #rotate-overlay {
-    display: flex;
-  }
-}
-
-.rotate-icon {
-  font-size: 54px;
-  animation: tilt 1.6s ease-in-out infinite;
-}
-
-@keyframes tilt {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(-90deg); }
-}
-
-#force-landscape-btn {
-  background: #d90429;
-  color: #fef08a;
-  border: 2px solid #fbbf24;
-  border-radius: 10px;
-  padding: 14px 24px;
-  font-family: 'Jost', sans-serif;
-  font-size: 16px;
-  font-weight: 800;
-  cursor: pointer;
+#app #game {
+  height: 100%;
 }

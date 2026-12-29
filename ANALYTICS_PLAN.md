@@ -1,7 +1,7 @@
 # План аналитики: The Greatest Showman
 
 **Версия игры:** `0.8.0-alpha`  
-**Счётчик Яндекс.Метрики:** `114793212`  
+**Счётчик Яндекс.Метрики:** `114793212` (только сборка `web`)\
 **Ссылка на игру:** https://thefusterman.github.io/greatest-showman-game/
 
 ---
@@ -39,7 +39,7 @@
 | `phase_3_reached`         | Сбор 12-го софита                                     | `run_id`, `duration_sec`                                                                                                                                                                  | 3      |
 | `phase_4_reached`         | Сбор 20-го софита                                     | `run_id`, `duration_sec`                                                                                                                                                                  | 3      |
 | `victory_reached`         | Выбор на экране победы (20-й софит)                   | `run_id`, `choice` (`finish` \| `endless_bish`), `applause`, `duration_sec`                                                                                                               | 3      |
-| `game_over`               | Проигрыш или выход с победой (строго 1 раз до сброса) | `run_id`, `stage`, `act`, `spotlights_caught`, `applause`, `duration_sec`, `outcome` (`defeat` \| `defeat_in_endless` \| `victory_exit`), `dashes_total`, `dashes_on_beat`, `used_casual` | 2, 3   |
+| `game_over`               | Проигрыш или выход с победой (строго 1 раз до сброса) | `run_id`, `stage`, `act`, `spotlights_caught`, `applause`, `duration_sec`, `outcome` (`defeat` \| `defeat_in_endless` \| `victory_exit` \| `endless_exit`), `dashes_total`, `dashes_on_beat`, `used_casual` | 2, 3   |
 | `upgrade_bought`          | Покупка улучшения в «Гримёрке»                        | `upgrade_id` (`extraLife` \| `magnet` \| `bonusMaster` \| `rhythmGrace`), `new_level` (`1..3`), `cost`                                                                                    | 4      |
 | `style_selected`          | Покупка или выбор амплуа в меню                       | `style_id` (`CLASSIC` \| `DANCER` \| `DISCO`), `action` (`unlocked` \| `selected`)                                                                                                        | 4      |
 

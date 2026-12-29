@@ -1,3 +1,4 @@
+import { storage } from '../../utils/storage';
 import { GAME_CONFIG } from './rules';
 
 export type ShowmanStyleId = 'CLASSIC' | 'DANCER' | 'DISCO';
@@ -46,7 +47,7 @@ export class MetaProgress {
             upgrades: { extraLife: 0, magnet: 0, bonusMaster: 0, rhythmGrace: 0 },
         };
         try {
-            const raw = localStorage.getItem(STORAGE_KEY);
+            const raw = storage.getItem(STORAGE_KEY);
             if (!raw) return defaults;
             const parsed = JSON.parse(raw);
             return {
@@ -61,9 +62,7 @@ export class MetaProgress {
     }
 
     public static save(data: MetaSave): void {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-        } catch {}
+        storage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
 
     public static getUpgradeCost(level: number): number {
@@ -104,9 +103,7 @@ export class MetaProgress {
         return 'unlocked';
     }
 
-    public static rewardRun(applause: number, isVictory: boolean, isEndlessBish: boolean): number {
-        const data = this.load();
-
+    public static calculateReward(applause: number, isVictory: boolean, isEndlessBish: boolean): number {
         // Корень сглаживает рост очков от высокого хайпа:
         // ~40 000 -> 2 ★ | ~90 000 -> 3 ★ | ~250 000 -> 5 ★ | ~1 000 000 -> 10 ★
         let earned = applause > 0 ? Math.max(2, Math.floor(Math.sqrt(applause) * 0.01)) : 1;
@@ -114,6 +111,12 @@ export class MetaProgress {
         if (isVictory) earned += 4;
         if (isEndlessBish) earned = Math.round(earned * 1.5);
 
+        return earned;
+    }
+
+    public static rewardRun(applause: number, isVictory: boolean, isEndlessBish: boolean): number {
+        const earned = this.calculateReward(applause, isVictory, isEndlessBish);
+        const data = this.load();
         data.stars += earned;
         data.runsCount++;
         if (isVictory) data.victories++;
@@ -143,12 +146,8 @@ export class MetaProgress {
     }
 
     public static resetAll(resetTutorial = false): void {
-        try {
-            localStorage.removeItem(STORAGE_KEY);
-            localStorage.removeItem('showman_best_applause');
-            if (resetTutorial) {
-                localStorage.removeItem('showman_tutorial_done');
-            }
-        } catch {}
+        storage.removeItem(STORAGE_KEY);
+        storage.removeItem('showman_best_applause');
+        if (resetTutorial) storage.removeItem('showman_tutorial_done');
     }
 }

@@ -1,10 +1,15 @@
+import type { GameState } from '../logic/GameState';
 import Phaser from 'phaser';
 import { ARENA } from '../viewport';
 import { GAME_CONFIG } from '../logic/rules';
 import { BeatBar } from './BeatBar';
+import { createMuteButton } from './MuteButton';
 
 export class UIManager {
     private applauseText: Phaser.GameObjects.Text;
+    private fameText: Phaser.GameObjects.Text;
+    private finishButton!: Phaser.GameObjects.Rectangle;
+    private finishLabel!: Phaser.GameObjects.Text;
     private actText: Phaser.GameObjects.Text;
     private spotlightsProgressText: Phaser.GameObjects.Text;
     private spotlightsStarsText: Phaser.GameObjects.Text;
@@ -26,7 +31,15 @@ export class UIManager {
             fontSize: '26px',
         }).setDepth(5);
 
-        this.applauseText = scene.add.text(28, 56, '0 ★  (x1)', {
+        createMuteButton(scene, 382);
+        this.fameText = scene.add.text(335, 40, '', {
+            fontFamily: "'Jost', sans-serif",
+            fontSize: '16px',
+            color: '#facc15',
+            fontStyle: 'bold',
+        }).setOrigin(1, 0.5).setDepth(5);
+
+        this.applauseText = scene.add.text(28, 56, '', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '22px',
             color: '#fef08a',
@@ -95,8 +108,12 @@ export class UIManager {
         this.beatBar.update(progress, windowRatio, inWindow, isBeat);
     }
 
-    public updateScore(applause: number, hype: number): void {
-        this.applauseText.setText(`${applause.toLocaleString()} ★  (x${hype})`);
+    public updateScore(state: GameState): void {
+        this.applauseText.setText(`ОВАЦИИ ${state.applause.toLocaleString()}  (×${state.hype})`);
+        this.fameText.setText(`СЛАВА +${state.rewardPreview} ★`);
+        // В длинном Бисе счёт и множитель не должны перекрывать центр HUD.
+        this.applauseText.setScale(Math.min(1, 320 / this.applauseText.width));
+        this.fameText.setScale(Math.min(1, 116 / this.fameText.width));
     }
 
     public updateAct(actRoman: string): void {
@@ -149,10 +166,12 @@ export class UIManager {
         this.livesText.setText(hearts);
 
         this.scene.tweens.killTweensOf(this.livesText);
-        this.livesText.setScale(1);
+        // Даже пять сердец на пике анимации должны помещаться слева от Славы.
+        const maxScale = 180 / this.livesText.width;
+        this.livesText.setScale(Math.min(1, maxScale));
         this.scene.tweens.add({
             targets: this.livesText,
-            scale: 1.25,
+            scale: Math.min(1.25, maxScale),
             duration: 110,
             yoyo: true,
         });
@@ -190,7 +209,9 @@ export class UIManager {
         this.scene.tweens.add({ targets: this.rhythmFeedbackText, alpha: 0, duration: 600 });
     }
 
-    public setPauseVisible(visible: boolean): void {
+    public setPauseVisible(visible: boolean, isEndless: boolean, stars: number): void {
+        this.finishButton.setVisible(isEndless);
+        this.finishLabel.setVisible(isEndless).setText(`ЗАБРАТЬ +${stars} ★ И В ГРИМЁРКУ [M]`);
         this.pauseOverlay.setVisible(visible);
     }
 
@@ -227,7 +248,7 @@ export class UIManager {
         });
     }
 
-    public showVictoryChoice(applause: number): Phaser.GameObjects.Container {
+    public showVictoryChoice(applause: number, stars: number): Phaser.GameObjects.Container {
         const { width, height } = ARENA;
         const overlay = this.scene.add.container(width / 2, height / 2).setDepth(32);
 
@@ -239,7 +260,7 @@ export class UIManager {
         const sub = this.addCenteredText(
             0,
             -30,
-            `Ты прошёл все 3 фазы концерта!\nОвации: ${applause.toLocaleString()} ★`,
+            `Ты прошёл все 3 фазы концерта!\nОвации: ${applause.toLocaleString()}`,
             '17px',
             '#fef08a'
         );
@@ -247,12 +268,12 @@ export class UIManager {
         const winBtn = this.scene.add.rectangle(-135, 60, 235, 52, 0x15803d)
             .setStrokeStyle(2, 0x4ade80)
             .setInteractive({ useHandCursor: true });
-        const winTxt = this.addCenteredText(-135, 60, '🏆 ЗАБРАТЬ +4 ★\nИ В ГРИМЁРКУ', '14px', '#ffffff');
+        const winTxt = this.addCenteredText(-135, 60, `🏆 ЗАБРАТЬ +${stars} ★\nИ В ГРИМЁРКУ`, '14px', '#ffffff');
 
         const bisBtn = this.scene.add.rectangle(135, 60, 235, 52, 0xd90429)
             .setStrokeStyle(2, 0xfbbf24)
             .setInteractive({ useHandCursor: true });
-        const bisTxt = this.addCenteredText(135, 60, '🔥 БЕСКОНЕЧНЫЙ БИС\n(×1.5 СЛАВЫ ЗА РЕКОРД)', '14px', '#fef08a');
+        const bisTxt = this.addCenteredText(135, 60, '🔥 БЕСКОНЕЧНЫЙ БИС\n(×1,5 СЛАВЫ)', '14px', '#fef08a');
 
         winBtn.on('pointerdown', () => this.scene.events.emit('victory-finish'));
         bisBtn.on('pointerdown', () => {
@@ -352,7 +373,12 @@ export class UIManager {
         const title = this.addCenteredText(0, -30, '— АНТРАКТ —', '44px', '#fbbf24');
         const subtitle = this.addCenteredText(0, 30, 'ШОУ НА ПАУЗЕ\nНажмите [P], [ESC] или коснитесь окна', '18px', '#fef08a');
 
-        overlay.add([bg, frame, title, subtitle]);
+        this.finishButton = this.scene.add.rectangle(0, 122, 390, 52, 0x15803d)
+            .setStrokeStyle(2, 0x4ade80)
+            .setInteractive({ useHandCursor: true });
+        this.finishButton.on('pointerdown', () => this.scene.events.emit('endless-finish'));
+        this.finishLabel = this.addCenteredText(0, 122, '', '17px', '#ffffff');
+        overlay.add([bg, frame, title, subtitle, this.finishButton, this.finishLabel]);
         overlay.setDepth(30);
         overlay.setVisible(false);
         return overlay;
