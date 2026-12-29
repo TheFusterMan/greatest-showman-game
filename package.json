@@ -14,7 +14,8 @@
     "build:sber": "npm run build -- --mode sber",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
-    "deploy": "npm run build:web && npx gh-pages -d dist"
+    "deploy": "npm run build:web && npx gh-pages -d dist",
+    "deploy:vk": "npm run build:vk && npx.cmd --yes @vkontakte/vk-miniapps-deploy@1.0.4"
   },
   "dependencies": {
     "@vkontakte/vk-bridge": "3.1.0",

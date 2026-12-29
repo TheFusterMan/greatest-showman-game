@@ -1,5 +1,6 @@
 import { isWeb } from '../platform/platform';
 import { createMuteButton } from './ui/MuteButton';
+import { createFameCounter } from './ui/FameCounter';
 import { storage } from '../utils/storage';
 import Phaser from 'phaser';
 import { artImage, drawStage, loadArt } from './art';
@@ -34,6 +35,7 @@ export class MenuScene extends Phaser.Scene {
     private createHeader(meta: MetaSave): void {
         const { width } = ARENA;
         const best = parseInt(storage.getItem('showman_best_applause') ?? '0', 10) || 0;
+        createFameCounter(this, `СЛАВА: ${meta.stars} ★`);
 
         this.add.text(width / 2, 34, '★ SHOWMAN ★', {
             fontFamily: "'Jost', sans-serif",
@@ -47,7 +49,7 @@ export class MenuScene extends Phaser.Scene {
         this.add.text(
             width / 2,
             76,
-            `⭐ СЛАВА: ${meta.stars} ★   |   🏆 РЕКОРД: ${best.toLocaleString()}   |   👑 ПОБЕД: ${meta.victories}`,
+            `🏆 РЕКОРД: ${best.toLocaleString()}   |   👑 ПОБЕД: ${meta.victories}`,
             {
                 fontFamily: "'Jost', sans-serif",
                 fontSize: '15px',

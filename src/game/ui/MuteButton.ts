@@ -1,12 +1,15 @@
 import Phaser from 'phaser';
 import { AudioSystem } from '../audio/AudioSystem';
 
-export function createMuteButton(scene: Phaser.Scene, x = 70): void {
-    const button = scene.add.rectangle(x, 40, 74, 42, 0x1f070e, 0.9)
+// Одна позиция кнопки для меню, обучения и забега.
+export function createMuteButton(scene: Phaser.Scene): void {
+    const x = 70;
+    const y = 40;
+    const button = scene.add.rectangle(x, y, 74, 42, 0x1f070e, 0.9)
         .setStrokeStyle(2, 0xfbbf24, 0.75)
         .setDepth(37)
         .setInteractive({ useHandCursor: true });
-    const label = scene.add.text(x, 40, '', {
+    const label = scene.add.text(x, y, '', {
         fontFamily: "'Jost', sans-serif",
         fontSize: '17px',
         fontStyle: 'bold',

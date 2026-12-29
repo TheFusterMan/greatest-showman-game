@@ -4,6 +4,11 @@ import { ARENA } from '../viewport';
 import { GAME_CONFIG } from '../logic/rules';
 import { BeatBar } from './BeatBar';
 import { createMuteButton } from './MuteButton';
+import { createFameCounter, updateFameCounter } from './FameCounter';
+
+// Место справа от звука и славы, до центрального блока фазы.
+const STATS_X = 162;
+const STATS_MAX_WIDTH = 180;
 
 export class UIManager {
     private applauseText: Phaser.GameObjects.Text;
@@ -27,19 +32,14 @@ export class UIManager {
     constructor(private scene: Phaser.Scene) {
         const { width, height } = ARENA;
 
-        this.livesText = scene.add.text(28, 24, '❤️❤️❤️', {
+        createMuteButton(scene);
+        this.fameText = createFameCounter(scene, 'СЛАВА +1 ★');
+
+        this.livesText = scene.add.text(STATS_X, 30, '❤️❤️❤️', {
             fontSize: '26px',
-        }).setDepth(5);
+        }).setOrigin(0, 0.5).setDepth(5);
 
-        createMuteButton(scene, 382);
-        this.fameText = scene.add.text(335, 40, '', {
-            fontFamily: "'Jost', sans-serif",
-            fontSize: '16px',
-            color: '#facc15',
-            fontStyle: 'bold',
-        }).setOrigin(1, 0.5).setDepth(5);
-
-        this.applauseText = scene.add.text(28, 56, '', {
+        this.applauseText = scene.add.text(STATS_X, 56, '', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '22px',
             color: '#fef08a',
@@ -110,10 +110,9 @@ export class UIManager {
 
     public updateScore(state: GameState): void {
         this.applauseText.setText(`ОВАЦИИ ${state.applause.toLocaleString()}  (×${state.hype})`);
-        this.fameText.setText(`СЛАВА +${state.rewardPreview} ★`);
+        updateFameCounter(this.fameText, `СЛАВА +${state.rewardPreview} ★`);
         // В длинном Бисе счёт и множитель не должны перекрывать центр HUD.
-        this.applauseText.setScale(Math.min(1, 320 / this.applauseText.width));
-        this.fameText.setScale(Math.min(1, 116 / this.fameText.width));
+        this.applauseText.setScale(Math.min(1, STATS_MAX_WIDTH / this.applauseText.width));
     }
 
     public updateAct(actRoman: string): void {
@@ -166,8 +165,8 @@ export class UIManager {
         this.livesText.setText(hearts);
 
         this.scene.tweens.killTweensOf(this.livesText);
-        // Даже пять сердец на пике анимации должны помещаться слева от Славы.
-        const maxScale = 180 / this.livesText.width;
+        // Даже пять сердец на пике анимации не должны выходить за область HUD.
+        const maxScale = STATS_MAX_WIDTH / this.livesText.width;
         this.livesText.setScale(Math.min(1, maxScale));
         this.scene.tweens.add({
             targets: this.livesText,
