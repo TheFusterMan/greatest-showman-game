@@ -23,6 +23,7 @@ export const GAME_CONFIG = {
     bonusLifespan: 8.0,          // Секунд до исчезновения бонуса с пола
     slowMoDuration: 5.0,         // Длительность замедления времени
     slowMoSpeedMultiplier: 0.35, // Насколько медленнее ползут враги
+    DEBUG: false,                // Отладочная панель [F3], бейдж версии, сброс прогресса, [T] и логи
 } as const;
 
 export const GAME_VERSION = '0.8.0-alpha';

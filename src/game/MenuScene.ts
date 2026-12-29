@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { artImage, drawStage, loadArt } from './art';
 import { ARENA, setupArenaCamera, shakeArena } from './viewport';
 import { AudioSystem } from './audio/AudioSystem';
-import { GAME_VERSION } from './logic/rules';
+import { GAME_CONFIG, GAME_VERSION } from './logic/rules';
 import { type MetaSave, MetaProgress, SHOWMAN_STYLES, UPGRADE_DEFS } from './logic/MetaProgress';
 import { track } from '../analytics';
 
@@ -248,13 +248,13 @@ export class MenuScene extends Phaser.Scene {
 
     private createFooter(): void {
         const { width, height } = ARENA;
-        if (isWeb) {
-            this.add.text(width - 16, height - 14, `v${GAME_VERSION}`, {
-                fontFamily: 'monospace',
-                fontSize: '12px',
-                color: '#64748b',
-            }).setOrigin(1, 1);
-        }
+        if (!GAME_CONFIG.DEBUG) return;
+
+        this.add.text(width - 16, height - 14, `v${GAME_VERSION}`, {
+            fontFamily: 'monospace',
+            fontSize: '12px',
+            color: '#64748b',
+        }).setOrigin(1, 1);
 
         let resetConfirm = false;
         const resetBtn = this.add.text(16, height - 14, '🗑 СБРОС ПРОГРЕССА', {

@@ -1,7 +1,8 @@
-import { hudRightInset, isWeb } from '../../platform/platform';
+import { hudRightInset } from '../../platform/platform';
 import Phaser from 'phaser';
 import { ARENA } from '../viewport';
 import { AudioSystem } from '../audio/AudioSystem';
+import { GAME_CONFIG } from '../logic/rules';
 
 export interface TouchControlCallbacks {
     onPauseToggle: () => void;
@@ -124,14 +125,14 @@ export class TouchControls {
             .setOrigin(1, 0.5)
             .setDepth(36)
             .setInteractive({ useHandCursor: true });
-        this.toggleBadge.setVisible(isWeb);
+        this.toggleBadge.setVisible(GAME_CONFIG.DEBUG);
 
         this.toggleBadge.on('pointerdown', () => {
             AudioSystem.warmup();
             this.toggleManual();
         });
 
-        const fsBadge = scene.add.text(isWeb ? right - 82 : right - 14, 72, '⛶', {
+        const fsBadge = scene.add.text(GAME_CONFIG.DEBUG ? right - 82 : right - 14, 72, '⛶', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '14px',
             fontStyle: 'bold',
@@ -209,7 +210,7 @@ export class TouchControls {
     }
 
     public update(inWindow: boolean, isBeat: boolean): void {
-        if (Phaser.Input.Keyboard.JustDown(this.toggleKeyT)) {
+        if (GAME_CONFIG.DEBUG && Phaser.Input.Keyboard.JustDown(this.toggleKeyT)) {
             this.toggleManual();
         }
 

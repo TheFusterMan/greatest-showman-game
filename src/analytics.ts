@@ -1,5 +1,5 @@
 import { platform } from './platform/platform';
-import { GAME_VERSION } from './game/logic/rules';
+import { GAME_CONFIG, GAME_VERSION } from './game/logic/rules';
 
 type Params = Record<string, string | number | boolean>;
 type Metrika = (id: number, method: 'reachGoal', goal: string, params: Params) => void;
@@ -38,7 +38,7 @@ export function track(event: string, params: Params = {}): void {
     platform: platform,
 }   ;
 
-    if (import.meta.env.DEV) {
+    if (GAME_CONFIG.DEBUG) {
         console.log('[analytics]', event, data);
     }
 

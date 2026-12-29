@@ -1,4 +1,4 @@
-import { isWeb, isViewHidden, onPauseRequest } from '../platform/platform';
+import { isViewHidden, onPauseRequest } from '../platform/platform';
 import Phaser from 'phaser';
 import { PlayerMovement } from './PlayerMovement';
 import { artImage, drawStage, Performer } from './art';
@@ -86,7 +86,7 @@ export class GameScene extends Phaser.Scene {
     this.critics = new CriticManager(this);
     this.bonusManager = new BonusManager(this);
     this.ui = new UIManager(this);
-    if (isWeb) this.debugPanel = new DebugPanel(this);
+    if (GAME_CONFIG.DEBUG) this.debugPanel = new DebugPanel(this);
 
     this.touch = new TouchControls(this, {
       onPauseToggle: () => this.togglePauseState(),
