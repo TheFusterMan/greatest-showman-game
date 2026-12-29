@@ -1,4 +1,4 @@
-import { hudRightInset } from '../../platform/platform';
+import { hudRightInset, isWeb } from '../../platform/platform';
 import Phaser from 'phaser';
 import { ARENA } from '../viewport';
 import { AudioSystem } from '../audio/AudioSystem';
@@ -124,13 +124,14 @@ export class TouchControls {
             .setOrigin(1, 0.5)
             .setDepth(36)
             .setInteractive({ useHandCursor: true });
+        this.toggleBadge.setVisible(isWeb);
 
         this.toggleBadge.on('pointerdown', () => {
             AudioSystem.warmup();
             this.toggleManual();
         });
 
-        const fsBadge = scene.add.text(right - 82, 72, '⛶', {
+        const fsBadge = scene.add.text(isWeb ? right - 82 : right - 14, 72, '⛶', {
             fontFamily: "'Jost', sans-serif",
             fontSize: '14px',
             fontStyle: 'bold',

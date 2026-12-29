@@ -2,8 +2,12 @@ import { AudioSystem } from '../game/audio/AudioSystem';
 
 export const platform = import.meta.env.VITE_PLATFORM as 'web' | 'vk' | 'sber';
 export const isWeb = platform === 'web';
-// Верхний правый угол в клиентах занят системным меню и кнопкой закрытия.
-export const hudRightInset = isWeb ? 0 : 220;
+// Верхний правый угол в мобильных клиентах занят системным меню и кнопкой закрытия.
+const isMobileHost =
+    !isWeb &&
+    (window.matchMedia('(pointer: coarse)').matches ||
+        /[?&]vk_platform=mobile_/.test(window.location.search));
+export const hudRightInset = isMobileHost ? 140 : 0;
 
 const portrait = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
 const pauseListeners = new Set<() => void>();
