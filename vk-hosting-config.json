@@ -1,0 +1,9 @@
+{
+  "app_id": 54999766,
+  "static_path": "dist",
+  "endpoints": {
+    "web": "index.html",
+    "mobile": "index.html",
+    "mvk": "index.html"
+  }
+}
