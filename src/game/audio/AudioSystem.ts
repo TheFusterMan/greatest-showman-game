@@ -13,6 +13,12 @@ export class AudioSystem {
         return this.muted;
     }
 
+    static syncMutedFromStorage(): void {
+        this.muted = storage.getItem(MUTE_KEY) === '1';
+        if (this.output && this.ctx) {
+            this.output.gain.setTargetAtTime(this.muted ? 0 : 1, this.ctx.currentTime, 0.005);
+        }
+    }
     static toggleMute(): void {
         this.muted = !this.muted;
         storage.setItem(MUTE_KEY, this.muted ? '1' : '0');

@@ -2,12 +2,15 @@ import './style.css';
 import { initPlatform } from './platform/platform';
 
 async function bootstrap(): Promise<void> {
-    initPlatform();
+    const platformReady = initPlatform();
     const gameModule = import('./game/config');
     // Загружаем обе части Jost до первой отрисовки надписей в canvas.
     try {
         await Promise.race([
-            document.fonts.load('bold 18px Jost', 'ШОУ SHOW'),
+            Promise.all([
+                document.fonts.load('bold 18px Jost', 'ШОУ SHOW'),
+                platformReady,
+            ]),
             new Promise(resolve => setTimeout(resolve, 1000)),
         ]);
     } catch { /* При ошибке шрифта доступен системный sans-serif. */ }
