@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => {
         order: 'pre',
         handler(html) {
           // Удаляем и скрипт, и пиксель noscript до обработки ссылок в Vite.
-          return platform === 'web' ? html : html.replace(/<!-- web-only -->[\s\S]*?<!-- \/web-only -->/g, '');
+          return platform !== 'sber' ? html : html.replace(/<!-- web-only -->[\s\S]*?<!-- \/web-only -->/g, '');
         },
       },
     }],
